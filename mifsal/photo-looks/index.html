@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mifsal Photo Looks</title>
+<style>
+  :root{
+    --maroon:#6D1C28; --navy:#192535; --red:#FC2E3D; --greyblue:#B8C2CF;
+    --ink:#0f1722; --line:rgba(184,194,207,.18); --text:#F2F5F8; --muted:#B8C2CF;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--navy);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:14px}
+  .app{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;padding:20px;min-height:100vh}
+  @media (max-width:820px){.app{grid-template-columns:1fr}}
+  .stage{position:relative;background:var(--ink);border:1px solid var(--line);border-radius:14px;
+    display:flex;align-items:center;justify-content:center;min-height:520px;overflow:hidden}
+  .stage canvas{max-width:100%;max-height:78vh;display:block;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+  .drop{position:absolute;inset:14px;border:1.5px dashed rgba(184,194,207,.35);border-radius:10px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-align:center;padding:20px}
+  .drop strong{font-size:18px;font-weight:600}
+  .drop span{color:var(--muted)}
+  .drop .ar{font-size:16px;direction:rtl}
+  .stage.has .drop{display:none}
+  .stage.over{outline:2px solid var(--red);outline-offset:-2px}
+  .panel{display:flex;flex-direction:column;gap:18px}
+  .group{display:flex;flex-direction:column;gap:8px}
+  .label{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  button{font:inherit;color:var(--text);background:transparent;border:1px solid var(--line);
+    border-radius:8px;padding:9px 10px;cursor:pointer;text-align:left}
+  button:hover{border-color:rgba(184,194,207,.5)}
+  button[aria-pressed="true"]{background:var(--maroon);border-color:var(--maroon)}
+  .look small{display:block;color:var(--muted);font-size:12px;margin-top:2px;direction:rtl;text-align:left}
+  button[aria-pressed="true"] small{color:#f3d6da}
+  .chips button{padding:7px 10px}
+  .row{display:grid;grid-template-columns:96px 1fr 34px;align-items:center;gap:8px}
+  .row output{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--red)}
+  .primary{background:var(--red);border-color:var(--red);text-align:center;font-weight:600;padding:12px}
+  .primary:hover{filter:brightness(1.08);border-color:var(--red)}
+  .primary:disabled{opacity:.4;cursor:default}
+  .secondary{text-align:center}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .hint{color:var(--muted);font-size:12px;line-height:1.5}
+  input[type=file]{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage" id="stage">
+    <canvas id="view" width="10" height="10" aria-label="Preview"></canvas>
+    <label class="drop" for="file">
+      <strong>Drop a photo here</strong>
+      <span class="ar">اسحب الصورة هنا</span>
+      <span>or click to choose one</span>
+    </label>
+  </div>
+
+  <div class="panel">
+    <div class="group">
+      <div class="label">Look</div>
+      <div class="looks" id="looks"></div>
+    </div>
+
+    <div class="group">
+      <div class="label">Effect</div>
+      <div class="chips" id="effects"></div>
+      <div class="row"><label for="fxsize">Effect size</label><input id="fxsize" type="range" min="0" max="100" value="35"><output>35</output></div>
+    </div>
+
+    <div class="group">
+      <div class="label">Format</div>
+      <div class="chips" id="formats"></div>
+    </div>
+
+    <div class="group">
+      <div class="label">Adjust</div>
+      <div class="row"><label for="intensity">Strength</label><input id="intensity" type="range" min="0" max="100" value="100"><output>100</output></div>
+      <div class="row"><label for="grain">Grain</label><input id="grain" type="range" min="0" max="100" value="45"><output>45</output></div>
+      <div class="row"><label for="dust">Dust</label><input id="dust" type="range" min="0" max="100" value="35"><output>35</output></div>
+      <div class="row"><label for="leak">Light leak</label><input id="leak" type="range" min="0" max="100" value="40"><output>40</output></div>
+      <div class="row"><label for="vignette">Vignette</label><input id="vignette" type="range" min="0" max="100" value="45"><output>45</output></div>
+    </div>
+
+    <div class="group">
+      <div class="label">Logo</div>
+      <div class="chips" id="logos"></div>
+    </div>
+
+    <div class="two">
+      <button class="secondary" id="shuffle" type="button">Shuffle dust</button>
+      <label class="secondary" for="file" style="display:block;border:1px solid var(--line);border-radius:8px;padding:9px 10px;cursor:pointer;text-align:center">New photo</label>
+    </div>
+    <button class="primary" id="download" type="button" disabled>Download</button>
+    <p class="hint">Downloads a PNG up to 3000 px on the long side. Your photo stays on your device.</p>
+    <input id="file" type="file" accept="image/*">
+  </div>
+</div>
+
+<script>
+(() => {
+  const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210.98pt" height="107.853pt" viewBox="0 0 210.98 107.853" version="1.2">
+<defs>
+<clipPath id="clip1">
+  <path d="M 0.132812 81 L 22 81 L 22 107.707031 L 0.132812 107.707031 Z M 0.132812 81 "/>
+</clipPath>
+<clipPath id="clip2">
+  <path d="M 24 81 L 30 81 L 30 107.707031 L 24 107.707031 Z M 24 81 "/>
+</clipPath>
+<clipPath id="clip3">
+  <path d="M 33 81 L 45 81 L 45 107.707031 L 33 107.707031 Z M 33 81 "/>
+</clipPath>
+<clipPath id="clip4">
+  <path d="M 46 81 L 61 81 L 61 107.707031 L 46 107.707031 Z M 46 81 "/>
+</clipPath>
+<clipPath id="clip5">
+  <path d="M 60 81 L 78 81 L 78 107.707031 L 60 107.707031 Z M 60 81 "/>
+</clipPath>
+<clipPath id="clip6">
+  <path d="M 79 81 L 92 81 L 92 107.707031 L 79 107.707031 Z M 79 81 "/>
+</clipPath>
+<clipPath id="clip7">
+  <path d="M 0.132812 9 L 210.828125 9 L 210.828125 76 L 0.132812 76 Z M 0.132812 9 "/>
+</clipPath>
+</defs>
+<g id="surface1">
+<g clip-path="url(#clip1)" clip-rule="nonzero">
+<path style=" stroke:none;fill-rule:nonzero;fill:#FFFFFF;fill-opacity:1;" d="M 10.929688 98.820312 C 10.929688 98.925781 10.929688 99.007812 10.882812 99.089844 C 10.847656 99.160156 10.789062 99.199219 10.707031 99.199219 C 10.632812 99.199219 10.585938 99.160156 10.539062 99.089844 C 10.503906 99.019531 10.480469 98.925781 10.480469 98.820312 L 8.417969 81.601562 L 0.132812 81.601562 L 0.132812 107.398438 L 5.449219 107.398438 L 4.964844 87.765625 C 4.964844 87.398438 5.082031 87.222656 5.320312 87.222656 C 5.484375 87.222656 5.613281 87.398438 5.671875 87.765625 L 8.417969 107.398438 L 12.992188 107.398438 L 15.738281 87.765625 C 15.808594 87.363281 15.914062 87.152344 16.089844 87.152344 C 16.328125 87.152344 16.445312 87.363281 16.445312 87.765625 L 15.960938 107.398438 L 21.277344 107.398438 L 21.277344 81.601562 L 12.992188 81.601562 Z M 10.929688 98.820312 "/>
+</g>
+<g clip-path="url(#clip2)" clip-rule="nonzero">
+<path style=" stroke:none;fill-rule:nonzero;fill:#FFFFFF;fill-opacity:1;" d="M 24.507812 107.398438 L 29.820312 107.398438 L 29.820312 81.601562 L 24.507812 81.601562 Z M 24.507812 107.398438 "/>
+</g>
+<g clip-path="url(#clip3)" clip-rule="nonzero">
+<path style=" stroke:none;fill-rule:nonzero;fill:#FFFFFF;fill-opacity:1;" d="M 33.050781 107.398438 L 38.367188 107.398438 L 38.367188 97.050781 L 44.199219 97.050781 L 44.199219 91.890625 L 38.367188 91.890625 L 38.367188 86.761719 L 44.71875 86.761719 L 44.71875 81.601562 L 33.050781 81.601562 Z M 33.050781 107.398438 "/>
+</g>
+<g clip-path="url(#clip4)" clip-rule="nonzero">
+<path style=" stroke:none;fill-rule:nonzero;fill:#FFFFFF;fill-opacity:1;" d="M 57.386719 82.320312 C 56.304688 81.625 54.925781 81.28125 53.253906 81.28125 C 51 81.28125 49.21875 81.917969 47.9375 83.214844 C 46.652344 84.511719 46.003906 86.304688 46.003906 88.601562 L 46.003906 89.25 C 46.003906 90.664062 46.378906 91.960938 47.132812 93.113281 C 47.890625 94.269531 48.867188 95.167969 50.070312 95.789062 L 52.6875 97.148438 C 53.546875 97.59375 54.160156 98.066406 54.535156 98.546875 C 54.914062 99.03125 55.101562 99.609375 55.101562 100.269531 L 55.101562 100.753906 C 55.101562 101.375 54.925781 101.871094 54.582031 102.238281 C 54.242188 102.613281 53.769531 102.792969 53.167969 102.792969 C 52.566406 102.792969 52.097656 102.601562 51.753906 102.238281 C 51.414062 101.871094 51.234375 101.375 51.234375 100.753906 L 51.234375 99.078125 L 46.015625 99.078125 L 46.015625 100.023438 C 46.015625 102.554688 46.628906 104.476562 47.851562 105.773438 L 47.820312 105.773438 C 49.042969 107.058594 50.847656 107.707031 53.238281 107.707031 C 55.632812 107.707031 57.433594 107.09375 58.660156 105.867188 C 59.886719 104.652344 60.5 102.839844 60.5 100.457031 L 60.5 99.75 C 60.5 98.160156 60.121094 96.816406 59.367188 95.707031 C 58.625 94.601562 57.53125 93.667969 56.113281 92.914062 L 53.863281 91.726562 C 52.980469 91.277344 52.34375 90.816406 51.933594 90.359375 C 51.519531 89.898438 51.320312 89.367188 51.320312 88.765625 L 51.320312 88.34375 C 51.320312 87.671875 51.496094 87.152344 51.835938 86.773438 C 52.179688 86.398438 52.625 86.210938 53.253906 86.210938 C 53.875 86.210938 54.359375 86.398438 54.6875 86.773438 C 55.019531 87.152344 55.183594 87.683594 55.183594 88.34375 L 55.183594 89.660156 L 60.5 89.660156 L 60.5 88.601562 C 60.5 87.316406 60.253906 86.113281 59.757812 85.007812 C 59.261719 83.898438 58.472656 83.003906 57.386719 82.320312 "/>
+</g>
+<g clip-path="url(#clip5)" clip-rule="nonzero">
+<path style=" stroke:none;fill-rule:nonzero;fill:#FFFFFF;fill-opacity:1;" d="M 67.9375 94.53125 L 68.867188 87.46875 C 68.9375 87 69.078125 86.773438 69.292969 86.761719 C 69.515625 86.761719 69.65625 87 69.703125 87.46875 L 70.613281 94.53125 Z M 64.941406 81.601562 L 60.949219 107.398438 L 66.261719 107.398438 L 67.300781 99.527344 L 71.261719 99.527344 L 72.296875 107.398438 L 77.613281 107.398438 L 73.640625 81.601562 Z M 64.941406 81.601562 "/>
+</g>
+<g clip-path="url(#clip6)" clip-rule="nonzero">
+<path style=" stroke:none;fill-rule:nonzero;fill:#FFFFFF;fill-opacity:1;" d="M 84.695312 81.601562 L 79.378906 81.601562 L 79.378906 107.398438 L 91.214844 107.398438 L 91.214844 102.238281 L 84.695312 102.238281 Z M 84.695312 81.601562 "/>
+</g>
+<path style=" stroke:none;fill-rule:nonzero;fill:#FFFFFF;fill-opacity:1;" d="M 152.628906 84.792969 L 194.976562 84.792969 L 194.976562 81.28125 L 152.628906 81.28125 Z M 152.628906 84.792969 "/>
+<path style=" stroke:none;fill-rule:nonzero;fill:#FFFFFF;fill-opacity:1;" d="M 116.09375 20.65625 L 75.230469 20.65625 L 75.230469 24.167969 L 116.09375 24.167969 Z M 116.09375 20.65625 "/>
+<path style=" stroke:none;fill-rule:nonzero;fill:#FFFFFF;fill-opacity:1;" d="M 155.722656 11.761719 L 148.917969 0 L 137.265625 6.742188 L 144.074219 18.503906 Z M 155.722656 11.761719 "/>
+<g clip-path="url(#clip7)" clip-rule="nonzero">
+<path style=" stroke:none;fill-rule:nonzero;fill:#FFFFFF;fill-opacity:1;" d="M 193.558594 36.414062 C 185.746094 36.414062 178.074219 41.140625 176.496094 50.59375 C 175.835938 54.929688 174.457031 57.617188 169.859375 57.617188 L 155.019531 57.617188 C 156.328125 51.652344 156.472656 45.078125 156.789062 39.503906 C 157.34375 29.800781 150.988281 21.648438 141.539062 20.480469 C 132.425781 19.347656 123.8125 25.535156 122.410156 34.929688 C 121.171875 43.191406 125.96875 50.757812 133.347656 53.503906 C 141.136719 56.390625 149.515625 53.550781 154.125 46.632812 C 153.453125 54.824219 145.816406 57.699219 137.71875 57.699219 L 111.046875 57.699219 L 111.046875 37.0625 L 80.429688 37.0625 C 69.929688 37.0625 59.757812 42.671875 58.496094 57.6875 L 51.625 57.6875 C 52.828125 51.949219 52.921875 44.300781 52.921875 44.300781 L 52.828125 38.171875 L 52.828125 9.367188 L 50.246094 9.367188 L 50.222656 45.511719 C 50.222656 51.605469 46.425781 55.777344 40.582031 56.769531 C 31.023438 59.007812 14.914062 58.488281 14.914062 58.488281 L 0.132812 58.488281 L 0.132812 75.671875 L 16.941406 75.671875 C 16.941406 75.671875 29.503906 76.027344 35.808594 74.601562 C 41.394531 73.328125 45.746094 70.085938 48.5625 65.535156 L 48.5625 75.695312 L 96.222656 75.695312 C 101.585938 75.695312 106.273438 72.820312 108.878906 68.554688 L 108.878906 75.683594 L 133.097656 75.601562 C 137.425781 75.601562 141.773438 74.457031 145.429688 72.492188 C 147.464844 71.394531 149.105469 69.957031 150.449219 68.25 L 150.449219 75.589844 L 166.640625 75.589844 C 177.886719 75.554688 177.601562 66.28125 178.003906 61.683594 C 180.960938 67.859375 187.195312 70.875 193.558594 70.875 C 202.164062 70.875 210.828125 65.171875 210.828125 53.679688 C 210.828125 42.191406 202.164062 36.414062 193.558594 36.414062 "/>
+</g>
+</g>
+</svg>
+`;
+
+  // Brand gradient maps: [position 0..1, hex]
+  const LOOKS = [
+    {id:'archive', name:'Archive', ar:'أرشيف', map:[[0,'#0b0b0c'],[.55,'#7d7b78'],[1,'#f4f1ea']], contrast:1.25, leakTint:'#FC2E3D'},
+    {id:'maroon', name:'Maroon heat', ar:'حرارة العنابي', map:[[0,'#0a0506'],[.3,'#3d0d15'],[.55,'#6D1C28'],[.82,'#FC2E3D'],[1,'#ffd3d6']], contrast:1.15, leakTint:'#FC2E3D'},
+    {id:'navy', name:'Night navy', ar:'كحلي الليل', map:[[0,'#06090f'],[.35,'#192535'],[.7,'#6e7f95'],[1,'#eef2f6']], contrast:1.12, leakTint:'#FC2E3D'},
+    {id:'film', name:'Warm film', ar:'فيلم دافئ', map:null, contrast:1.06, leakTint:'#FC2E3D'},
+  ];
+  const FORMATS = [
+    {id:'orig', name:'Original', r:null},
+    {id:'4x5', name:'4:5', r:4/5},
+    {id:'1x1', name:'1:1', r:1},
+    {id:'9x16', name:'9:16', r:9/16},
+    {id:'16x9', name:'16:9', r:16/9},
+  ];
+  const EFFECTS = [
+    {id:'none', name:'None'},
+    {id:'scan', name:'Scanlines'},
+    {id:'halftone', name:'Halftone'},
+    {id:'dither', name:'Dither'},
+    {id:'chrome', name:'Chrome'},
+    {id:'glitch', name:'Glitch'},
+    {id:'glow', name:'Glow'},
+  ];
+  const LOGO_POS = [
+    {id:'off', name:'Off'},
+    {id:'tl', name:'Top left'},
+    {id:'tr', name:'Top right'},
+    {id:'bl', name:'Bottom left'},
+    {id:'br', name:'Bottom right'},
+  ];
+
+  const state = {look:'maroon', effect:'none', format:'4x5', logo:'off', seed:7, img:null};
+  const $ = id => document.getElementById(id);
+  const view = $('view'), stage = $('stage');
+
+  function chipGroup(el, items, key, cls){
+    items.forEach(it => {
+      const b = document.createElement('button');
+      b.type='button'; b.className = cls||'';
+      b.innerHTML = it.ar ? `${it.name}<small>${it.ar}</small>` : it.name;
+      b.setAttribute('aria-pressed', state[key]===it.id);
+      b.addEventListener('click', () => {
+        state[key]=it.id;
+        [...el.children].forEach(c=>c.setAttribute('aria-pressed','false'));
+        b.setAttribute('aria-pressed','true');
+        render();
+      });
+      el.appendChild(b);
+    });
+  }
+  chipGroup($('looks'), LOOKS, 'look', 'look');
+  chipGroup($('effects'), EFFECTS, 'effect');
+  chipGroup($('formats'), FORMATS, 'format');
+  chipGroup($('logos'), LOGO_POS, 'logo');
+
+  document.querySelectorAll('input[type=range]').forEach(r=>{
+    const o = r.nextElementSibling;
+    r.addEventListener('input',()=>{o.textContent=r.value; schedule();});
+  });
+  $('shuffle').addEventListener('click',()=>{state.seed=(state.seed*9301+49297)%233280; render();});
+
+  // ---------- loading ----------
+  let logoImg = null;
+  (function loadLogo(){
+    const i = new Image();
+    i.onload = () => { logoImg = i; if(state.img) render(); };
+    i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(LOGO_SVG);
+  })();
+
+  function loadFile(file){
+    if(!file || !file.type.startsWith('image/')) return;
+    const url = URL.createObjectURL(file);
+    const i = new Image();
+    i.onload = () => { state.img = i; stage.classList.add('has'); $('download').disabled=false; render(); };
+    i.src = url;
+  }
+  $('file').addEventListener('change', e => loadFile(e.target.files[0]));
+  ['dragenter','dragover'].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();stage.classList.add('over');}));
+  ['dragleave','drop'].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();stage.classList.remove('over');}));
+  stage.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+  window.addEventListener('paste', e => {
+    const f = [...(e.clipboardData||{}).files||[]].find(f=>f.type.startsWith('image/'));
+    if(f) loadFile(f);
+  });
+
+  // ---------- helpers ----------
+  const hex = h => [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+  function buildLUT(map){
+    const lut = new Uint8ClampedArray(256*3);
+    const stops = map.map(([p,h])=>[p,hex(h)]);
+    for(let i=0;i<256;i++){
+      const t=i/255; let k=0;
+      while(k<stops.length-2 && t>stops[k+1][0]) k++;
+      const [p0,c0]=stops[k],[p1,c1]=stops[k+1];
+      const f=Math.min(1,Math.max(0,(t-p0)/(p1-p0||1)));
+      for(let c=0;c<3;c++) lut[i*3+c]=c0[c]+(c1[c]-c0[c])*f;
+    }
+    return lut;
+  }
+  function rng(seed){ let s=seed>>>0||1; return ()=>((s=(s*1664525+1013904223)>>>0)/4294967296); }
+  const val = id => +$(id).value/100;
+
+  // ---------- core render ----------
+  function compose(maxSide){
+    const img = state.img;
+    const fmt = FORMATS.find(f=>f.id===state.format);
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    let sw=iw, sh=ih, sx=0, sy=0;
+    if(fmt.r){
+      if(iw/ih > fmt.r){ sw = ih*fmt.r; sx=(iw-sw)/2; } else { sh = iw/fmt.r; sy=(ih-sh)/2; }
+    }
+    const scale = Math.min(1, maxSide/Math.max(sw,sh));
+    const W = Math.max(1,Math.round(sw*scale)), H = Math.max(1,Math.round(sh*scale));
+    const c = document.createElement('canvas'); c.width=W; c.height=H;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(img, sx,sy,sw,sh, 0,0,W,H);
+
+    const look = LOOKS.find(l=>l.id===state.look);
+    const strength = val('intensity');
+    const grain = val('grain'), dust = val('dust'), leak = val('leak'), vig = val('vignette');
+    const U = Math.max(W,H)/1000; // size unit, keeps preview and export alike
+
+    // 1) tone + colour map
+    const d = ctx.getImageData(0,0,W,H), p = d.data;
+    const lut = look.map ? buildLUT(look.map) : null;
+    const k = look.contrast;
+    for(let i=0;i<p.length;i+=4){
+      const r=p[i],g=p[i+1],b=p[i+2];
+      let y=(0.299*r+0.587*g+0.114*b)/255;
+      y = (y-0.5)*k+0.5; y = y<0?0:y>1?1:y;
+      let nr,ng,nb;
+      if(lut){ const j=(y*255|0)*3; nr=lut[j]; ng=lut[j+1]; nb=lut[j+2]; }
+      else { // warm film: lower saturation, lifted blacks, warm highlights
+        const yy=y*255, s=0.72;
+        nr=yy+(r-yy)*s; ng=yy+(g-yy)*s; nb=yy+(b-yy)*s;
+        nr=nr*0.92+22+y*10; ng=ng*0.92+16; nb=nb*0.9+12-y*8;
+      }
+      p[i]=r+(nr-r)*strength; p[i+1]=g+(ng-g)*strength; p[i+2]=b+(nb-b)*strength;
+    }
+    ctx.putImageData(d,0,0);
+
+    // 1b) effect
+    if(state.effect!=='none') applyEffect(ctx, W, H, U, lut || buildLUT([[0,'#0a0506'],[.55,'#6D1C28'],[1,'#ffd3d6']]));
+
+    // 2) halation: soft red glow from highlights (cheap blur via downscale)
+    if(leak>0){
+      const s = document.createElement('canvas');
+      s.width=Math.max(1,W>>4); s.height=Math.max(1,H>>4);
+      const sc=s.getContext('2d'); sc.imageSmoothingQuality='high';
+      sc.drawImage(c,0,0,s.width,s.height);
+      const sd=sc.getImageData(0,0,s.width,s.height), q=sd.data;
+      const t=hex(look.leakTint);
+      for(let i=0;i<q.length;i+=4){
+        const y=(q[i]+q[i+1]+q[i+2])/765; const h=Math.max(0,(y-0.55)/0.45);
+        q[i]=t[0]*h; q[i+1]=t[1]*h*0.6; q[i+2]=t[2]*h*0.6; q[i+3]=255;
+      }
+      sc.putImageData(sd,0,0);
+      ctx.save(); ctx.globalCompositeOperation='screen'; ctx.globalAlpha=0.55*leak;
+      ctx.drawImage(s,0,0,W,H); ctx.restore();
+
+      // light leak from an edge
+      const R = rng(state.seed*3+1);
+      const side = Math.floor(R()*4);
+      const along = 0.2+R()*0.6;
+      let lx,ly;
+      if(side===0){lx=0;ly=H*along}else if(side===1){lx=W;ly=H*along}else if(side===2){lx=W*along;ly=0}else{lx=W*along;ly=H}
+      const rad = Math.max(W,H)*(0.45+R()*0.25);
+      const g1 = ctx.createRadialGradient(lx,ly,0,lx,ly,rad);
+      g1.addColorStop(0,'rgba(255,120,90,0.95)');
+      g1.addColorStop(0.25,'rgba(252,46,61,0.75)');
+      g1.addColorStop(0.6,'rgba(109,28,40,0.35)');
+      g1.addColorStop(1,'rgba(109,28,40,0)');
+      ctx.save(); ctx.globalCompositeOperation='screen'; ctx.globalAlpha=leak*0.85;
+      ctx.fillStyle=g1; ctx.fillRect(0,0,W,H); ctx.restore();
+    }
+
+    // 3) vignette
+    if(vig>0){
+      const g2 = ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.25,W/2,H/2,Math.hypot(W,H)*0.6);
+      g2.addColorStop(0,'rgba(0,0,0,0)');
+      g2.addColorStop(1,`rgba(5,3,4,${0.85*vig})`);
+      ctx.fillStyle=g2; ctx.fillRect(0,0,W,H);
+    }
+
+    // 4) dust and scratches (seeded, scaled to image size)
+    if(dust>0){
+      const R = rng(state.seed);
+      ctx.save();
+      const specks = Math.round(260*dust*(W*H)/(1000*1250));
+      for(let n=0;n<specks;n++){
+        const x=R()*W,y=R()*H,r=(0.4+R()*R()*2.6)*U;
+        ctx.globalAlpha=(0.25+R()*0.6)*Math.min(1,dust*1.4);
+        ctx.fillStyle = R()<0.8 ? '#f4efe6' : '#050304';
+        ctx.beginPath(); ctx.ellipse(x,y,r,r*(0.5+R()*0.8),R()*Math.PI,0,Math.PI*2); ctx.fill();
+      }
+      const hairs = Math.round(14*dust);
+      ctx.lineCap='round';
+      for(let n=0;n<hairs;n++){
+        const x=R()*W,y=R()*H,len=(20+R()*70)*U;
+        ctx.globalAlpha=0.25+R()*0.45; ctx.strokeStyle='#f4efe6'; ctx.lineWidth=(0.5+R()*0.9)*U;
+        ctx.beginPath(); ctx.moveTo(x,y);
+        ctx.bezierCurveTo(x+(R()-.5)*len,y+(R()-.5)*len,x+(R()-.5)*len,y+(R()-.5)*len,x+(R()-.5)*len*1.4,y+(R()-.5)*len*1.4);
+        ctx.stroke();
+      }
+      const lines = Math.round(5*dust);
+      for(let n=0;n<lines;n++){
+        const x=R()*W; ctx.globalAlpha=0.12+R()*0.25; ctx.strokeStyle='#f4efe6'; ctx.lineWidth=(0.4+R()*0.8)*U;
+        ctx.beginPath(); ctx.moveTo(x,R()*H*0.3); ctx.lineTo(x+(R()-.5)*6*U,H-R()*H*0.3); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 5) grain (block size follows image size so it reads the same at any resolution)
+    if(grain>0){
+      const gd = ctx.getImageData(0,0,W,H), gp = gd.data;
+      const R = rng(state.seed*7+3);
+      const amt = 70*grain;
+      const bs = Math.max(1, Math.round(U*1.1));
+      if(bs===1){
+        for(let i=0;i<gp.length;i+=4){
+          const y=(gp[i]+gp[i+1]+gp[i+2])/765; const w=0.55+0.9*y*(1-y)*2;
+          const n=(R()+R()-1)*amt*w; gp[i]+=n; gp[i+1]+=n; gp[i+2]+=n;
+        }
+      } else {
+        const cols=Math.ceil(W/bs), rows=Math.ceil(H/bs), noise=new Float32Array(cols*rows);
+        for(let i=0;i<noise.length;i++) noise[i]=(R()+R()-1)*amt;
+        for(let yy=0;yy<H;yy++){ const ro=((yy/bs)|0)*cols; for(let xx=0;xx<W;xx++){
+          const i=(yy*W+xx)*4, y=(gp[i]+gp[i+1]+gp[i+2])/765, w=0.55+0.9*y*(1-y)*2;
+          const n=noise[ro+((xx/bs)|0)]*w; gp[i]+=n; gp[i+1]+=n; gp[i+2]+=n; } }
+      }
+      ctx.putImageData(gd,0,0);
+    }
+
+    // 6) logo
+    if(state.logo!=='off' && logoImg){
+      const lw = Math.min(W,H)*0.2, lh = lw*(logoImg.naturalHeight/logoImg.naturalWidth || 107.85/210.98);
+      const m = Math.min(W,H)*0.06;
+      const x = state.logo.endsWith('l') ? m : W-m-lw;
+      const y = state.logo.startsWith('t') ? m : H-m-lh;
+      ctx.drawImage(logoImg,x,y,lw,lh);
+    }
+    return c;
+  }
+
+  // ---------- effects ----------
+  function blurCopy(src, W, H, div){
+    const s=document.createElement('canvas'); s.width=Math.max(1,Math.round(W/div)); s.height=Math.max(1,Math.round(H/div));
+    const sc=s.getContext('2d'); sc.imageSmoothingQuality='high'; sc.drawImage(src,0,0,s.width,s.height);
+    const s2=document.createElement('canvas'); s2.width=Math.max(1,s.width>>1); s2.height=Math.max(1,s.height>>1);
+    s2.getContext('2d').drawImage(s,0,0,s2.width,s2.height);
+    return s2;
+  }
+  function applyEffect(ctx, W, H, U, lut){
+    const size = val('fxsize');
+    const s = Math.max(2, Math.round((3 + size*22)*U)); // cell size in px
+    const src = ctx.getImageData(0,0,W,H), sp = src.data;
+    const lum = i => (0.299*sp[i]+0.587*sp[i+1]+0.114*sp[i+2])/255;
+    const dark = [lut[0],lut[1],lut[2]], light=[lut[765],lut[766],lut[767]];
+    const fx = state.effect;
+
+    if(fx==='scan'){
+      // vertical line screen: each column cell lights a bar as wide as the brightness
+      const o = ctx.createImageData(W,H), op=o.data;
+      for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+        const i=(y*W+x)*4, cx=x-(x%s), ci=(y*W+Math.min(W-1,cx+(s>>1)))*4;
+        const l=lum(ci), f=(x%s)/s, on = Math.abs(f-0.5)*2 < l*1.05;
+        const k = on ? 1 : 0.06;
+        op[i]=sp[i]*k+dark[0]*(1-k)*0.6; op[i+1]=sp[i+1]*k+dark[1]*(1-k)*0.6; op[i+2]=sp[i+2]*k+dark[2]*(1-k)*0.6; op[i+3]=255;
+      }
+      ctx.putImageData(o,0,0);
+      const b = blurCopy(ctx.canvas,W,H,8);
+      ctx.save(); ctx.globalCompositeOperation='screen'; ctx.globalAlpha=0.8; ctx.drawImage(b,0,0,W,H); ctx.restore();
+    }
+    else if(fx==='halftone'){
+      ctx.fillStyle=`rgb(${dark})`; ctx.fillRect(0,0,W,H);
+      for(let y=0;y<H;y+=s) for(let x=0;x<W;x+=s){
+        const i=(Math.min(H-1,y+(s>>1))*W+Math.min(W-1,x+(s>>1)))*4, l=lum(i);
+        const r=s*0.72*Math.sqrt(l); if(r<0.4) continue;
+        ctx.fillStyle=`rgb(${sp[i]},${sp[i+1]},${sp[i+2]})`;
+        ctx.beginPath(); ctx.arc(x+s/2,y+s/2,r,0,Math.PI*2); ctx.fill();
+      }
+    }
+    else if(fx==='dither'){
+      const B=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21];
+      const px=Math.max(1,Math.round(s/4));
+      const o=ctx.createImageData(W,H), op=o.data;
+      for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+        const bx=x-(x%px), by=y-(y%px), i=(y*W+x)*4, ci=(by*W+bx)*4;
+        const t=(B[((by/px)%8)*8+((bx/px)%8)]+0.5)/64, c = lum(ci)>t ? light : dark;
+        op[i]=c[0]; op[i+1]=c[1]; op[i+2]=c[2]; op[i+3]=255;
+      }
+      ctx.putImageData(o,0,0);
+    }
+    else if(fx==='chrome'){
+      // liquid-metal bands mapped through the look's colours
+      const bands = 1.5 + size*3;
+      const o=ctx.createImageData(W,H), op=o.data;
+      for(let i=0;i<sp.length;i+=4){
+        const l=lum(i), m=0.5+0.5*Math.cos(l*Math.PI*bands), v=Math.min(1,m*0.85+l*0.3);
+        const j=(v*255|0)*3; op[i]=lut[j]; op[i+1]=lut[j+1]; op[i+2]=lut[j+2]; op[i+3]=255;
+      }
+      ctx.putImageData(o,0,0);
+      const b = blurCopy(ctx.canvas,W,H,6);
+      ctx.save(); ctx.globalCompositeOperation='screen'; ctx.globalAlpha=0.45; ctx.drawImage(b,0,0,W,H); ctx.restore();
+    }
+    else if(fx==='glitch'){
+      const R=rng(state.seed*11+5), off=Math.round(s*0.6);
+      const o=ctx.createImageData(W,H), op=o.data;
+      const shift=new Int32Array(H); let y=0;
+      while(y<H){ const h=Math.round((4+R()*40)*U), sh = R()<0.35 ? Math.round((R()-.5)*s*4) : 0; for(let k=0;k<h&&y<H;k++,y++) shift[y]=sh; }
+      for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+        const i=(y*W+x)*4, xs=x+shift[y];
+        const rx=Math.min(W-1,Math.max(0,xs+off)), bx=Math.min(W-1,Math.max(0,xs-off)), gx=Math.min(W-1,Math.max(0,xs));
+        op[i]=sp[(y*W+rx)*4]; op[i+1]=sp[(y*W+gx)*4+1]; op[i+2]=sp[(y*W+bx)*4+2]; op[i+3]=255;
+      }
+      ctx.putImageData(o,0,0);
+      ctx.save(); ctx.globalAlpha=0.18; ctx.fillStyle='#000';
+      const ls=Math.max(2,Math.round(3*U)); for(let y=0;y<H;y+=ls) ctx.fillRect(0,y,W,Math.max(1,ls>>1)); ctx.restore();
+    }
+    else if(fx==='glow'){
+      const b = blurCopy(ctx.canvas,W,H,4+size*10);
+      ctx.save(); ctx.globalCompositeOperation='screen'; ctx.globalAlpha=0.9; ctx.drawImage(b,0,0,W,H); ctx.drawImage(b,0,0,W,H); ctx.restore();
+    }
+  }
+
+  let raf=0;
+  function schedule(){ cancelAnimationFrame(raf); raf=requestAnimationFrame(render); }
+  function render(){
+    if(!state.img) return;
+    const out = compose(1400);
+    view.width=out.width; view.height=out.height;
+    view.getContext('2d').drawImage(out,0,0);
+  }
+
+  $('download').addEventListener('click', () => {
+    if(!state.img) return;
+    const out = compose(3000);
+    out.toBlob(b => {
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(b);
+      a.download=`mifsal-${state.look}-${state.format}.png`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    },'image/png');
+  });
+
+  window.__mifsal = {state, render, loadFile};
+})();
+</script>
+</body>
+</html>
