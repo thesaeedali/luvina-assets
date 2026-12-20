@@ -1,0 +1,1603 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Liquid Lens Logo</title>
+<style>html,body{margin:0;width:100%;height:100%;background:__BG__}</style>
+</head><body><div class="llg-host" style="width:100%;height:100dvh"><div class="llg-viewport" style="--llg-width:1040px;--llg-height:585px;--llg-bg:__BG__"><div class="llg-stage"></div><span class="llg-status" role="status"></span></div></div>
+<script type="module">
+/* HorizonX code adapted from MIT-licensed work. HorizonX Tools License.
+The optical model, shot curves and grade constants are adapted from
+Travis Fischer's open-source recreation
+(https://github.com/transitive-bullshit/apple-music-effect), used under the MIT License:
+
+MIT License
+
+Copyright (c) 2026 Travis Fischer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+/**
+ * Liquid Lens Logo: a short logo sting in which a dome of oil swells over a
+ * symbol, magnifies it, bends its edges into spectral colour and drains away,
+ * then a long low lens rolls across the wordmark, sends ripples off its rim and
+ * falls flat, leaving the wordmark on a dark stage.
+ *
+ * The oil is a closed-form height field (a superellipse dome, a travelling
+ * wave on its rim and ripples from its centre). Every pixel's view ray is
+ * refracted through it onto the logo once per wavelength (Cauchy dispersion,
+ * a CIE 1931 fit), the studio's Fresnel reflection is added, eight subframes
+ * across the shutter are averaged for motion blur, and a bloom chain and a
+ * grade finish the frame. Nothing is simulated step by step: a frame is a pure
+ * function of film time, so a paused frame never shimmers.
+ *
+ * HorizonX code. The optical model, its shot curves and its grade constants are
+ * adapted from Travis Fischer's open-source recreation (MIT License, Copyright
+ * (c) 2026 Travis Fischer; full notice in THIRD_PARTY_NOTICES.md and in every
+ * export). No marks, footage or artwork from it ship here.
+ * Returns an idempotent disposer with update(config); updates write uniforms or
+ * swap a texture and never rebuild the renderer.
+ */
+
+const DEFAULT_SYMBOL = "data:image/svg+xml,%3c?xml%20version='1.0'%20encoding='UTF-8'?%3e%3csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='-2%20-2%20266%20266'%20width='266'%20height='266'%20fill='%23FFFFFF'%3e%3cpath%20d='M%2040.25,113.9%20L%200.0,113.68%20L%200.13,76.68%20C%200.27,35.7%2033.93,2.22%2075.04,0.17%20L%20118.30000000000001,0.0%20C%20118.61000000000001,13.38%20118.98000000000002,25.39%20118.43,38.6%20C%20116.72000000000001,80.06%2082.14000000000001,114.14000000000001%2040.24000000000001,113.91%20L%2040.25,113.9'%20transform='translate(0.000%200.000)%20scale(0.98136%201.02273)'%20fill='%23FFFFFF'/%3e%3cpath%20d='M%20267.84,113.75%20L%20226.53999999999996,113.75%20C%20183.60999999999996,111.89%20148.86999999999995,76.09%20149.01999999999998,33.47%20L%20149.14,0.10999999999999943%20L%20192.10999999999999,0.12999999999999942%20C%20233.67,1.3099999999999994%20266.94,34.89%20267.87,76.50999999999999%20L%20267.84000000000003,113.75%20L%20267.84,113.75'%20transform='translate(-0.572%20-0.113)%20scale(0.98022%201.02517)'%20fill='%23FFFFFF'/%3e%3cpath%20d='M%20118.46,256.06%20C%20102.69,256.16%2088.82,256.73%2074.06,255.83%20C%2032.63,253.32%200.0,218.77%200.04,177.56%20L%200.07,141.64%20L%2037.59,141.32%20C%2080.07,140.95999999999998%20116.49000000000001,173.62%20118.44,216.45%20L%20118.46,256.06'%20transform='translate(-0.039%202.356)%20scale(0.98379%201.01293)'%20fill='%23FFFFFF'/%3e%3cpath%20d='M%20152.96,256.42%20C%20150.64000000000001,256.44%20148.56,254.51000000000002%20148.59,252.57000000000002%20L%20149.14000000000001,218.10000000000002%20C%20149.75000000000003,180.36%20185.13000000000002,143.85000000000002%20224.46,141.75000000000003%20L%20267.72,141.54000000000002%20L%20267.92,178.58%20C%20268.14000000000004,220.49%20233.59000000000003,255.69%20191.5,256.07%20L%20152.96,256.42'%20transform='translate(0.436%201.964)%20scale(0.97627%201.01410)'%20fill='%23FFFFFF'/%3e%3c/svg%3e";
+const DEFAULT_WORDMARK = "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii0zLjAwIC0zLjAwIDEwNzUuMDEgMjY4LjAwIiB3aWR0aD0iMTA3NSIgaGVpZ2h0PSIyNjgiIGZpbGw9IiNGRkZGRkYiPgo8cGF0aCBkPSJNIDQwLjI1LDExMy45IEwgMC4wLDExMy42OCBMIDAuMTMsNzYuNjggQyAwLjI3LDM1LjcgMzMuOTMsMi4yMiA3NS4wNCwwLjE3IEwgMTE4LjMwMDAwMDAwMDAwMDAxLDAuMCBDIDExOC42MTAwMDAwMDAwMDAwMSwxMy4zOCAxMTguOTgwMDAwMDAwMDAwMDIsMjUuMzkgMTE4LjQzLDM4LjYgQyAxMTYuNzIwMDAwMDAwMDAwMDEsODAuMDYgODIuMTQwMDAwMDAwMDAwMDEsMTE0LjE0MDAwMDAwMDAwMDAxIDQwLjI0MDAwMDAwMDAwMDAxLDExMy45MSBMIDQwLjI1LDExMy45IiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwLjAwMCAwLjAwMCkgc2NhbGUoMC45ODEzNiAxLjAyMjczKSIgZmlsbD0iI0ZGRkZGRiIvPjxwYXRoIGQ9Ik0gMjY3Ljg0LDExMy43NSBMIDIyNi41Mzk5OTk5OTk5OTk5NiwxMTMuNzUgQyAxODMuNjA5OTk5OTk5OTk5OTYsMTExLjg5IDE0OC44Njk5OTk5OTk5OTk5NSw3Ni4wOSAxNDkuMDE5OTk5OTk5OTk5OTgsMzMuNDcgTCAxNDkuMTQsMC4xMDk5OTk5OTk5OTk5OTk0MyBMIDE5Mi4xMDk5OTk5OTk5OTk5OSwwLjEyOTk5OTk5OTk5OTk5OTQyIEMgMjMzLjY3LDEuMzA5OTk5OTk5OTk5OTk5NCAyNjYuOTQsMzQuODkgMjY3Ljg3LDc2LjUwOTk5OTk5OTk5OTk5IEwgMjY3Ljg0MDAwMDAwMDAwMDAzLDExMy43NSBMIDI2Ny44NCwxMTMuNzUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0wLjU3MiAtMC4xMTMpIHNjYWxlKDAuOTgwMjIgMS4wMjUxNykiIGZpbGw9IiNGRkZGRkYiLz48cGF0aCBkPSJNIDExOC40NiwyNTYuMDYgQyAxMDIuNjksMjU2LjE2IDg4LjgyLDI1Ni43MyA3NC4wNiwyNTUuODMgQyAzMi42MywyNTMuMzIgMC4wLDIxOC43NyAwLjA0LDE3Ny41NiBMIDAuMDcsMTQxLjY0IEwgMzcuNTksMTQxLjMyIEMgODAuMDcsMTQwLjk1OTk5OTk5OTk5OTk4IDExNi40OTAwMDAwMDAwMDAwMSwxNzMuNjIgMTE4LjQ0LDIxNi40NSBMIDExOC40NiwyNTYuMDYiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0wLjAzOSAyLjM1Nikgc2NhbGUoMC45ODM3OSAxLjAxMjkzKSIgZmlsbD0iI0ZGRkZGRiIvPjxwYXRoIGQ9Ik0gMTUyLjk2LDI1Ni40MiBDIDE1MC42NDAwMDAwMDAwMDAwMSwyNTYuNDQgMTQ4LjU2LDI1NC41MTAwMDAwMDAwMDAwMiAxNDguNTksMjUyLjU3MDAwMDAwMDAwMDAyIEwgMTQ5LjE0MDAwMDAwMDAwMDAxLDIxOC4xMDAwMDAwMDAwMDAwMiBDIDE0OS43NTAwMDAwMDAwMDAwMywxODAuMzYgMTg1LjEzMDAwMDAwMDAwMDAyLDE0My44NTAwMDAwMDAwMDAwMiAyMjQuNDYsMTQxLjc1MDAwMDAwMDAwMDAzIEwgMjY3LjcyLDE0MS41NDAwMDAwMDAwMDAwMiBMIDI2Ny45MiwxNzguNTggQyAyNjguMTQwMDAwMDAwMDAwMDQsMjIwLjQ5IDIzMy41OTAwMDAwMDAwMDAwMywyNTUuNjkgMTkxLjUsMjU2LjA3IEwgMTUyLjk2LDI1Ni40MiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMC40MzYgMS45NjQpIHNjYWxlKDAuOTc2MjcgMS4wMTQxMCkiIGZpbGw9IiNGRkZGRkYiLz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgzNTMuNyAxNzguMTYpIHNjYWxlKDAuMTI1NzYwKSI+PGcgZmlsbD0nI0ZGRkZGRic+PHBhdGggZD0iTTc2LjgwMDI5Mjk2ODc1IDc1MEgyNDYuNTk4NzU0ODgyODEyNVYwSDc2LjgwMDI5Mjk2ODc1Wk02NzcuMjAwNjgzNTkzNzUgNzUwSDg0Ni45OTkxNDU1MDc4MTI1VjBINjc3LjIwMDY4MzU5Mzc1Wk0xNzAuMjk5Mzc3NDQxNDA2MjUgNDU0LjI5OTI1NTM3MTA5Mzc1SDc1MS42MDAyMTk3MjY1NjI1VjMwNC43MDA2MjI1NTg1OTM3NUgxNzAuMjk5Mzc3NDQxNDA2MjVaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwLDApIHNjYWxlKDEsLTEpIi8+PHBhdGggZD0iTTM4OC44NTIzNTI3NDQ2NTQ2IC0xNS4xOTk5NTExNzE4NzVRMjgyLjU5OTg1MzUxNTYyNSAtMTUuMTk5OTUxMTcxODc1IDIwMi42OTk5NTExNzE4NzUgMjIuNDUwMDQyNzI0NjA5Mzc1UTEyMi44MDAwNDg4MjgxMjUgNjAuMTAwMDM2NjIxMDkzNzUgNzguMTAwMDk3NjU2MjUgMTI3Ljc0NjMxMjU3Mzc5MTdRMzMuNDAwMTQ2NDg0Mzc1IDE5NS4zOTI1ODg1MjY0ODk2NSAzMy40MDAxNDY0ODQzNzUgMjg0LjI0MTQyODU4Mzc2NDU2UTMzLjQwMDE0NjQ4NDM3NSAzNzQuMDk5OTE0NTUwNzgxMjUgNzguMTAwMDk3NjU2MjUgNDQxLjM0OTg4NDAzMzIwMzFRMTIyLjgwMDA0ODgyODEyNSA1MDguNTk5ODUzNTE1NjI1IDIwMi43NDczMTc2NjU1MDE2NCA1NDYuMjQ5ODQ3NDEyMTA5NFEyODIuNjk0NTg2NTAyODc4MyA1ODMuODk5ODQxMzA4NTkzOCAzODguOTQ3MDg1NzMxOTA3OSA1ODMuODk5ODQxMzA4NTkzOFE0OTUuMTk5NTg0OTYwOTM3NSA1ODMuODk5ODQxMzA4NTkzOCA1NzUuMDk5NDg3MzA0Njg3NSA1NDYuMjQ5ODQ3NDEyMTA5NFE2NTQuOTk5Mzg5NjQ4NDM3NSA1MDguNTk5ODUzNTE1NjI1IDY5OS42OTkzNDA4MjAzMTI1IDQ0MS4zOTE5NzkwOTQ0NzQ1NVE3NDQuMzk5MjkxOTkyMTg3NSAzNzQuMTg0MTA0NjczMzI0MSA3NDQuMzk5MjkxOTkyMTg3NSAyODQuMjM2NzIzODY5MDc3NlE3NDQuMzk5MjkxOTkyMTg3NSAxOTUuMjk5OTg3NzkyOTY4NzUgNjk5LjY5OTM0MDgyMDMxMjUgMTI3LjcwMDAxMjIwNzAzMTI1UTY1NC45OTkzODk2NDg0Mzc1IDYwLjEwMDAzNjYyMTA5Mzc1IDU3NS4wNTIxMjA4MTEwNjA4IDIyLjQ1MDA0MjcyNDYwOTM3NVE0OTUuMTA0ODUxOTczNjg0MiAtMTUuMTk5OTUxMTcxODc1IDM4OC44NTIzNTI3NDQ2NTQ2IC0xNS4xOTk5NTExNzE4NzVaTTM4OC45NTkyNTg4MDAyNDQ1IDExMS42OTkwMzU2NDQ1MzEyNVE0NDcuMTAwMDM2NjIxMDkzNzUgMTExLjY5OTAzNTY0NDUzMTI1IDQ4OC42MDAyODA3NjE3MTg3NSAxMzIuNjk5MTU3NzE0ODQzNzVRNTMwLjEwMDUyNDkwMjM0MzggMTUzLjY5OTI3OTc4NTE1NjI1IDU1Mi42NTA2NjUyODMyMDMxIDE5Mi4zMTY4MjUzOTk1OTM0M1E1NzUuMjAwODA1NjY0MDYyNSAyMzAuOTM0MzcxMDE0MDMwNiA1NzUuMjAwODA1NjY0MDYyNSAyODQuMTk5OTUxMTcxODc1UTU3NS4yMDA4MDU2NjQwNjI1IDMzNy45MDAyMDc1MTk1MzEyNSA1NTIuNjUwNjY1MjgzMjAzMSAzNzYuNDUwNDA4OTM1NTQ2OVE1MzAuMTAwNTI0OTAyMzQzOCA0MTUuMDAwNjEwMzUxNTYyNSA0ODguNjAwMjgwNzYxNzE4NzUgNDM2LjAwMDczMjQyMTg3NVE0NDcuMTAwMDM2NjIxMDkzNzUgNDU3LjAwMDg1NDQ5MjE4NzUgMzg4Ljk1OTI1ODgwMDI0NDUgNDU3LjAwMDg1NDQ5MjE4NzVRMzMxLjY5OTQwMTg1NTQ2ODc1IDQ1Ny4wMDA4NTQ0OTIxODc1IDI4OS42OTkxNTc3MTQ4NDM3NSA0MzYuMDAwNzMyNDIxODc1UTI0Ny42OTg5MTM1NzQyMTg3NSA0MTUuMDAwNjEwMzUxNTYyNSAyMjUuMTQ4NzczMTkzMzU5MzggMzc2LjQ1MDQwODkzNTU0NjlRMjAyLjU5ODYzMjgxMjUgMzM3LjkwMDIwNzUxOTUzMTI1IDIwMi41OTg2MzI4MTI1IDI4NC4zNDk5NDUwNjgzNTk0UTIwMi41OTg2MzI4MTI1IDIzMC43OTk2ODI2MTcxODc1IDIyNS4xNDg3NzMxOTMzNTkzOCAxOTIuMjQ5NDgxMjAxMTcxODhRMjQ3LjY5ODkxMzU3NDIxODc1IDE1My42OTkyNzk3ODUxNTYyNSAyODkuNjk5MTU3NzE0ODQzNzUgMTMyLjY5OTE1NzcxNDg0Mzc1UTMzMS42OTk0MDE4NTU0Njg3NSAxMTEuNjk5MDM1NjQ0NTMxMjUgMzg4Ljk1OTI1ODgwMDI0NDUgMTExLjY5OTAzNTY0NDUzMTI1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoOTM2LDApIHNjYWxlKDEsLTEpIi8+PHBhdGggZD0iTTM1LjcwMDI1NjM0NzY1NjI1IDU2OC42OTk4OTAxMzY3MTg4SDIwNC42OTg2Njk0MzM1OTM3NUwyMzguNjk4NjY5NDMzNTkzNzUgMzYzLjU5OTg1MzUxNTYyNVYwSDcxLjUwMDE4MzEwNTQ2ODc1VjM4Mi4wMDAxMjIwNzAzMTI1Wk01MTUuNzk5MDcyMjY1NjI1IDU3NS4wOTk3OTI0ODA0Njg4VjQzMC44MDEwMjUzOTA2MjVRNDkwLjE5OTIxODc1IDQzNi44MDEwMjUzOTA2MjUgNDYzLjg5OTIzMDk1NzAzMTI1IDQzOS42NTEwMzE0OTQxNDA2UTQzNy41OTkyNDMxNjQwNjI1IDQ0Mi41MDEwMzc1OTc2NTYyNSA0MTUuMTk5MjE4NzUgNDQyLjUwMTAzNzU5NzY1NjI1UTM2NS4yOTkwMTEyMzA0Njg3NSA0NDIuNTAxMDM3NTk3NjU2MjUgMzI1LjI5ODg4OTE2MDE1NjI1IDQyMS42NTA5MDk0MjM4MjgxUTI4NS4yOTg3NjcwODk4NDM3NSA0MDAuODAwNzgxMjUgMjYxLjk5ODcxODI2MTcxODc1IDM1Ny4wNTA2Mjg2NjIxMDk0UTIzOC42OTg2Njk0MzM1OTM3NSAzMTMuMzAwNDc2MDc0MjE4NzUgMjM4LjY5ODY2OTQzMzU5Mzc1IDI0NS41MDA0MjcyNDYwOTM3NUwyMDQuMTk4ODUyNTM5MDYyNSAyODguMjAwMTk1MzEyNVEyMDkuOTk4Nzc5Mjk2ODc1IDM0OC44MDAxNzA4OTg0Mzc1IDIyNi4xOTg3OTE1MDM5MDYyNSA0MDIuNTAwMTIyMDcwMzEyNVEyNDIuMzk4ODAzNzEwOTM3NSA0NTYuMjAwMDczMjQyMTg3NSAyNzAuODQ4ODQ2NDM1NTQ2OSA0OTYuODUwMDA2MTAzNTE1NlEyOTkuMjk4ODg5MTYwMTU2MjUgNTM3LjQ5OTkzODk2NDg0MzggMzQxLjM5ODkyNTc4MTI1IDU2MC42OTk4OTAxMzY3MTg4UTM4My40OTg5NjI0MDIzNDM3NSA1ODMuODk5ODQxMzA4NTkzOCA0NDEuMzk4OTI1NzgxMjUgNTgzLjg5OTg0MTMwODU5MzhRNDU5Ljg5ODk4NjgxNjQwNjI1IDU4My44OTk4NDEzMDg1OTM4IDQ3OS4zOTkwNDc4NTE1NjI1IDU4MS42OTk4MjkxMDE1NjI1UTQ5OC44OTkxMDg4ODY3MTg3NSA1NzkuNDk5ODE2ODk0NTMxMiA1MTUuNzk5MDcyMjY1NjI1IDU3NS4wOTk3OTI0ODA0Njg4WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTcyNiwwKSBzY2FsZSgxLC0xKSIvPjxwYXRoIGQ9Ik02Mi43MDAyNTYzNDc2NTYyNSA1NzUuMDk5NzkyNDgwNDY4OCAxNDYuMjk5NDk5NTExNzE4NzUgNTU4Ljg5OTk2MzM3ODkwNjIgMjI5Ljg5ODc0MjY3NTc4MTI1IDU3NS4wOTk3OTI0ODA0Njg4VjBINjIuNzAwMjU2MzQ3NjU2MjVaTTE0Ni4xOTE1MDM5MDYyNSA2MzMuODAwMjkyOTY4NzVRMTAxLjE5OTgyOTEwMTU2MjUgNjMzLjgwMDI5Mjk2ODc1IDcyLjcwMDAxMjIwNzAzMTI1IDY1Ny40NTAxNjQ3OTQ5MjE5UTQ0LjIwMDE5NTMxMjUgNjgxLjEwMDAzNjYyMTA5MzggNDQuMjAwMTk1MzEyNSA3MjAuMzk5NzgwMjczNDM3NVE0NC4yMDAxOTUzMTI1IDc1OS42OTk1MjM5MjU3ODEyIDcyLjcwMDAxMjIwNzAzMTI1IDc4My4zNDkzOTU3NTE5NTMxUTEwMS4xOTk4MjkxMDE1NjI1IDgwNi45OTkyNjc1NzgxMjUgMTQ2LjE5MTUwMzkwNjI1IDgwNi45OTkyNjc1NzgxMjVRMTkyLjM5OTE2OTkyMTg3NSA4MDYuOTk5MjY3NTc4MTI1IDIyMC4zOTg5ODY4MTY0MDYyNSA3ODMuMzQ5Mzk1NzUxOTUzMVEyNDguMzk4ODAzNzEwOTM3NSA3NTkuNjk5NTIzOTI1NzgxMiAyNDguMzk4ODAzNzEwOTM3NSA3MjAuMzk5NzgwMjczNDM3NVEyNDguMzk4ODAzNzEwOTM3NSA2ODEuMTAwMDM2NjIxMDkzOCAyMjAuMzk4OTg2ODE2NDA2MjUgNjU3LjQ1MDE2NDc5NDkyMTlRMTkyLjM5OTE2OTkyMTg3NSA2MzMuODAwMjkyOTY4NzUgMTQ2LjE5MTUwMzkwNjI1IDYzMy44MDAyOTI5Njg3NVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIyNjgsMCkgc2NhbGUoMSwtMSkiLz48cGF0aCBkPSJNMzcuNTk5OTc1NTg1OTM3NSAwVjExNy45OTkwMjM0Mzc1TDQ1NS42MDA5NTIxNDg0Mzc1IDQ3NC45MDA5Mzk5NDE0MDYyNUw1NjcuNzk5NjgyNjE3MTg3NSA0NDUuMzAwODQyMjg1MTU2MjVINDFWNTY4LjY5OTg5MDEzNjcxODhINjMxLjU5OTEyMTA5Mzc1VjQ1MC43MDA4NjY2OTkyMTg3NUwyMTQuMjk4MTU2NzM4MjgxMjUgOTMuNzk4OTUwMTk1MzEyNUwxMTguNDk5MjA2NTQyOTY4NzUgMTIzLjM5OTA0Nzg1MTU2MjVINjMzLjU5OTEyMTA5Mzc1VjBaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyNTczLDApIHNjYWxlKDEsLTEpIi8+PHBhdGggZD0iTTM4OC44NTIzNTI3NDQ2NTQ2IC0xNS4xOTk5NTExNzE4NzVRMjgyLjU5OTg1MzUxNTYyNSAtMTUuMTk5OTUxMTcxODc1IDIwMi42OTk5NTExNzE4NzUgMjIuNDUwMDQyNzI0NjA5Mzc1UTEyMi44MDAwNDg4MjgxMjUgNjAuMTAwMDM2NjIxMDkzNzUgNzguMTAwMDk3NjU2MjUgMTI3Ljc0NjMxMjU3Mzc5MTdRMzMuNDAwMTQ2NDg0Mzc1IDE5NS4zOTI1ODg1MjY0ODk2NSAzMy40MDAxNDY0ODQzNzUgMjg0LjI0MTQyODU4Mzc2NDU2UTMzLjQwMDE0NjQ4NDM3NSAzNzQuMDk5OTE0NTUwNzgxMjUgNzguMTAwMDk3NjU2MjUgNDQxLjM0OTg4NDAzMzIwMzFRMTIyLjgwMDA0ODgyODEyNSA1MDguNTk5ODUzNTE1NjI1IDIwMi43NDczMTc2NjU1MDE2NCA1NDYuMjQ5ODQ3NDEyMTA5NFEyODIuNjk0NTg2NTAyODc4MyA1ODMuODk5ODQxMzA4NTkzOCAzODguOTQ3MDg1NzMxOTA3OSA1ODMuODk5ODQxMzA4NTkzOFE0OTUuMTk5NTg0OTYwOTM3NSA1ODMuODk5ODQxMzA4NTkzOCA1NzUuMDk5NDg3MzA0Njg3NSA1NDYuMjQ5ODQ3NDEyMTA5NFE2NTQuOTk5Mzg5NjQ4NDM3NSA1MDguNTk5ODUzNTE1NjI1IDY5OS42OTkzNDA4MjAzMTI1IDQ0MS4zOTE5NzkwOTQ0NzQ1NVE3NDQuMzk5MjkxOTkyMTg3NSAzNzQuMTg0MTA0NjczMzI0MSA3NDQuMzk5MjkxOTkyMTg3NSAyODQuMjM2NzIzODY5MDc3NlE3NDQuMzk5MjkxOTkyMTg3NSAxOTUuMjk5OTg3NzkyOTY4NzUgNjk5LjY5OTM0MDgyMDMxMjUgMTI3LjcwMDAxMjIwNzAzMTI1UTY1NC45OTkzODk2NDg0Mzc1IDYwLjEwMDAzNjYyMTA5Mzc1IDU3NS4wNTIxMjA4MTEwNjA4IDIyLjQ1MDA0MjcyNDYwOTM3NVE0OTUuMTA0ODUxOTczNjg0MiAtMTUuMTk5OTUxMTcxODc1IDM4OC44NTIzNTI3NDQ2NTQ2IC0xNS4xOTk5NTExNzE4NzVaTTM4OC45NTkyNTg4MDAyNDQ1IDExMS42OTkwMzU2NDQ1MzEyNVE0NDcuMTAwMDM2NjIxMDkzNzUgMTExLjY5OTAzNTY0NDUzMTI1IDQ4OC42MDAyODA3NjE3MTg3NSAxMzIuNjk5MTU3NzE0ODQzNzVRNTMwLjEwMDUyNDkwMjM0MzggMTUzLjY5OTI3OTc4NTE1NjI1IDU1Mi42NTA2NjUyODMyMDMxIDE5Mi4zMTY4MjUzOTk1OTM0M1E1NzUuMjAwODA1NjY0MDYyNSAyMzAuOTM0MzcxMDE0MDMwNiA1NzUuMjAwODA1NjY0MDYyNSAyODQuMTk5OTUxMTcxODc1UTU3NS4yMDA4MDU2NjQwNjI1IDMzNy45MDAyMDc1MTk1MzEyNSA1NTIuNjUwNjY1MjgzMjAzMSAzNzYuNDUwNDA4OTM1NTQ2OVE1MzAuMTAwNTI0OTAyMzQzOCA0MTUuMDAwNjEwMzUxNTYyNSA0ODguNjAwMjgwNzYxNzE4NzUgNDM2LjAwMDczMjQyMTg3NVE0NDcuMTAwMDM2NjIxMDkzNzUgNDU3LjAwMDg1NDQ5MjE4NzUgMzg4Ljk1OTI1ODgwMDI0NDUgNDU3LjAwMDg1NDQ5MjE4NzVRMzMxLjY5OTQwMTg1NTQ2ODc1IDQ1Ny4wMDA4NTQ0OTIxODc1IDI4OS42OTkxNTc3MTQ4NDM3NSA0MzYuMDAwNzMyNDIxODc1UTI0Ny42OTg5MTM1NzQyMTg3NSA0MTUuMDAwNjEwMzUxNTYyNSAyMjUuMTQ4NzczMTkzMzU5MzggMzc2LjQ1MDQwODkzNTU0NjlRMjAyLjU5ODYzMjgxMjUgMzM3LjkwMDIwNzUxOTUzMTI1IDIwMi41OTg2MzI4MTI1IDI4NC4zNDk5NDUwNjgzNTk0UTIwMi41OTg2MzI4MTI1IDIzMC43OTk2ODI2MTcxODc1IDIyNS4xNDg3NzMxOTMzNTkzOCAxOTIuMjQ5NDgxMjAxMTcxODhRMjQ3LjY5ODkxMzU3NDIxODc1IDE1My42OTkyNzk3ODUxNTYyNSAyODkuNjk5MTU3NzE0ODQzNzUgMTMyLjY5OTE1NzcxNDg0Mzc1UTMzMS42OTk0MDE4NTU0Njg3NSAxMTEuNjk5MDM1NjQ0NTMxMjUgMzg4Ljk1OTI1ODgwMDI0NDUgMTExLjY5OTAzNTY0NDUzMTI1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzI1NywwKSBzY2FsZSgxLC0xKSIvPjxwYXRoIGQ9Ik0zNS43MDAyNTYzNDc2NTYyNSA1NjguNjk5ODkwMTM2NzE4OEgyMDIuODk4NzQyNjc1NzgxMjVMMjM4LjY5ODY2OTQzMzU5Mzc1IDM1Mi40MDAzOTA2MjVWMEg3MS41MDAxODMxMDU0Njg3NVYzNzcuNDAwMTQ2NDg0Mzc1Wk00NTUuODk4OTg2ODE2NDA2MjUgNTgzLjg5OTg0MTMwODU5MzhRNTM3LjA5ODkzNzk4ODI4MTIgNTgzLjg5OTg0MTMwODU5MzggNTkzLjk5ODkwMTM2NzE4NzUgNTUxLjQ0OTg1OTYxOTE0MDZRNjUwLjg5ODg2NDc0NjA5MzggNTE4Ljk5OTg3NzkyOTY4NzUgNjgwLjk5ODg0MDMzMjAzMTIgNDU5LjE5OTg5MDEzNjcxODc1UTcxMS4wOTg4MTU5MTc5Njg4IDM5OS4zOTk5MDIzNDM3NSA3MTEuMDk4ODE1OTE3OTY4OCAzMTYuMjk5ODY1NzIyNjU2MjVWMEg1NDMuOTAwMzI5NTg5ODQzOFYyOTAuODAwMDQ4ODI4MTI1UTU0My45MDAzMjk1ODk4NDM4IDM2Ny41MDA1NDkzMTY0MDYyNSA1MDYuOTAwMTQ2NDg0Mzc1IDQwNy4xNTA3ODczNTM1MTU2UTQ2OS44OTk5NjMzNzg5MDYyNSA0NDYuODAxMDI1MzkwNjI1IDM5OS40OTk1NzI3NTM5MDYyNSA0NDYuODAxMDI1MzkwNjI1UTM1MC43OTkzMTY0MDYyNSA0NDYuODAxMDI1MzkwNjI1IDMxNC4zOTkxMDg4ODY3MTg3NSA0MjUuNjAwODkxMTEzMjgxMjVRMjc3Ljk5ODkwMTM2NzE4NzUgNDA0LjQwMDc1NjgzNTkzNzUgMjU4LjM0ODc4NTQwMDM5MDYgMzY1Ljk1MDUzMTAwNTg1OTRRMjM4LjY5ODY2OTQzMzU5Mzc1IDMyNy41MDAzMDUxNzU3ODEyNSAyMzguNjk4NjY5NDMzNTkzNzUgMjc1LjQwMDAyNDQxNDA2MjVMMTgzLjk5OTAyMzQzNzUgMzA0LjI5OTg2NTcyMjY1NjI1UTE5NC40OTg5NjI0MDIzNDM3NSAzOTQuMDk5NzkyNDgwNDY4NzUgMjMyLjM5ODkyNTc4MTI1IDQ1Ni4yNDk3ODYzNzY5NTMxUTI3MC4yOTg4ODkxNjAxNTYyNSA1MTguMzk5NzgwMjczNDM3NSAzMjcuOTk4OTAxMzY3MTg3NSA1NTEuMTQ5ODEwNzkxMDE1NlEzODUuNjk4OTEzNTc0MjE4NzUgNTgzLjg5OTg0MTMwODU5MzggNDU1Ljg5ODk4NjgxNjQwNjI1IDU4My44OTk4NDEzMDg1OTM4WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDA0NywwKSBzY2FsZSgxLC0xKSIvPjxwYXRoIGQ9Ik00ODEuMDk4NjkzODQ3NjU2MjUgMzQwLjEwMDUyNDkwMjM0Mzc1VjQ0MC45OTk1MTE3MTg3NUw4NDAuMDk4MzI3NjM2NzE4OCAwSDYzMC45MDAyMDc1MTk1MzEyTDM3NC42OTk2NDU5OTYwOTM3NSAzMjcuMTAwNTI0OTAyMzQzNzVINDU0LjI5ODc2NzA4OTg0Mzc1TDE5Ni43OTgyMTc3NzM0Mzc1IDBILTguMzk5OTAyMzQzNzVMMzUyLjE5OTcwNzAzMTI1IDQzOS41OTk0ODczMDQ2ODc1VjM0MS41MDA1NDkzMTY0MDYyNUwxNC44MDAxNzA4OTg0Mzc1IDc1MEgyMjYuNDk4MjI5OTgwNDY4NzVMNDU5Ljk5ODc3OTI5Njg3NSA0NTMuNTk5NDg3MzA0Njg3NUgzNzguOTk5NjMzNzg5MDYyNUw2MDkuOTAwMjA3NTE5NTMxMiA3NTBIODE2Ljg5ODI1NDM5NDUzMTJaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg0ODQ3Ljc5OTY4MjYxNzE4NzUsMCkgc2NhbGUoMSwtMSkiLz48L2c+PC9nPgo8L3N2Zz4K";
+
+const DEFAULT_LIQUID_LENS_LOGO_CONFIG = {
+  viewportWidth: 1040,
+  viewportHeight: 585,
+  symbol: DEFAULT_SYMBOL,
+  wordmark: DEFAULT_WORDMARK,
+  logoColor: '#f7f9ff',
+  background: '#000000',
+  speed: 0.919999,
+  hold: 0.899999,
+  repeat: 'loop',
+  bulge: 1,
+  rainbow: 1,
+  gloss: 1,
+  glow: 1,
+  animate: true
+};
+
+/* ---- The film: two shots, every moving quantity a short curve of keys ---- */
+
+const FILM_DURATION = 4;
+const FPS = 24000 / 1001;
+// World units: the frame is 2 units tall, y up. A narrow stage widens the view
+// until this much of the scene's width still fits.
+const CONTENT_HALF_WIDTH = 0.819999;
+const MAX_PIXELS = 3840 * 2160;
+const BLOOM_LEVELS = 6;
+// Mark texels per world unit.
+const TEXELS_PER_UNIT = 1400;
+
+const BASE_LOOK = {
+  dome: 1,
+  ringWidth: 0.05,
+  ringWavelength: 0,
+  ringOffset: 0,
+  ringSpeed: 0,
+  rippleWavelength: 0.0549999,
+  rippleSpeed: 0.399999,
+  rippleReach: 0.899999,
+  depth: 1,
+  iorOil: 1.47,
+  dispersion: 16,
+  dispersionKnee: 0,
+  maxSlope: 0,
+  wavelengths: 12,
+  defocus: 0.0500001,
+  blur: 0,
+  reflect: 1,
+  reveal: 1,
+  revealSoft: 0.0599999,
+  softbox: 20,
+  horizon: 6,
+  ringLight: 0,
+  ringLightWidth: 0.449999,
+  exposure: 1,
+  logoColor: [0.93, 0.949999, 1],
+  floorColor: [0.00119999, 0.00140001, 0.00199999],
+  bloom: 0.03,
+  bloomRadius: 1,
+  grain: 0,
+  vignette: 0.249999,
+  saturation: 1.49999,
+  black: 0.0119999,
+  glowTint: [0.549999, 0.75, 1.34999],
+  balance: [0.969999, 1, 1.03001],
+  shutter: 0.500001,
+  subframes: 8
+};
+
+const SYMBOL_DOME = {
+  center: [-0.0099999, 0],
+  exponent: 3.29999,
+  aspect: 1,
+  from: { crown: 0.459699, shoulder: 0.724499, flat: 45, edge: 0.199999 },
+  to: { crown: 0.1004, shoulder: 0.400799, flat: 45, edge: 0.199999 },
+  radius: [[0.0500001, 0.1], [0.120001, 0.29], [0.21, 0.415001], [0.419999, 0.477999], [0.75, 0.526], [1.17001, 0.539999]],
+  height: [[0.05, 0], [0.12, 0.099999], [0.209999, 0.1507], [0.449999, 0.179601], [0.750001, 0.2432], [0.99999, 0.245001], [1.14999, 0.219999], [1.29999, 0.0219999]],
+  morph: [[0.280001, 0], [0.450001, 1]],
+  settle: [[0.210001, 0], [0.600001, 0.7379], [1.00001, 1]]
+};
+
+const WORDMARK_DOME = {
+  center: [0, 0],
+  exponent: 2,
+  aspect: 1,
+  from: { crown: 0, shoulder: 0, flat: 2, edge: 0.799999 },
+  to: { crown: 0, shoulder: 0, flat: 11.67, edge: 2.83999 },
+  radius: [[0, 0.149999], [0.135, 0.240001], [0.294999, 0.350001], [0.375, 0.4], [0.599999, 0.499999], [0.940001, 0.66], [1.19999, 0.649999], [1.5, 0.619999], [1.79999, 0.600001]],
+  height: [[0, 0.0136001], [0.135, 0.0409999], [0.295, 0.0682], [0.375, 0.0864001], [0.600001, 0.0385001], [0.940001, 0.0408999], [1.19999, 0.0120001], [1.60001, 0]],
+  morph: [[0, 0]],
+  settle: [[0.375, 0], [0.580001, 1]]
+};
+
+const SHOTS = [
+  {
+    // a bubble grows into a rounded square that magnifies the symbol, settles to
+    // a flat top with a steep rim that smears its edges, then drains away
+    name: 'symbol',
+    start: 0,
+    end: 1.46499,
+    // where the mark's visible bounds sit: centre and the box they fit, units
+    slot: { center: [-0.0143001, -0.00379999], box: [0.560001, 0.624] },
+    dome: SYMBOL_DOME,
+    fade: [[0.0399999, 0], [0.25, 1]],
+    colour: [[0.100001, 0.300001], [0.210001, 1]],
+    ring: [[0.1, 0], [0.199999, 0.0120001], [0.299999, 0.00800001], [0.42, 0], [0.499999, 0], [0.620001, 0.0120001], [0.85, 0.008], [1.00001, 0]],
+    ringReach: [[0.099999, 0.05], [0.420001, 0.05], [0.550001, 0.03], [0.630001, 0.07], [0.800001, 0.159999], [0.99999, 0.259999]],
+    // the symbol falls away into the dark, accelerating into the cut
+    recede: [[1.19999, 1], [1.24001, 0.972999], [1.27301, 0.926001], [1.307, 0.87], [1.34, 0.813999], [1.373, 0.742999], [1.40701, 0.612001], [1.44, 0.426001], [1.46501, 0.299999]],
+    look: { dispersion: 100, dispersionKnee: 0.900001, maxSlope: 1.39999, softbox: 4, ringWidth: 0.0199999, dome: 0.9 }
+  },
+  {
+    // an orb around a chrome ball widens into a long low lens over the wordmark,
+    // bends its ends outward with colour, sends echoes off its rim and falls flat
+    name: 'wordmark',
+    start: 1.46499,
+    end: FILM_DURATION,
+    slot: { center: [0, 0.0099999], box: [1.09001, 0.339999] },
+    dome: WORDMARK_DOME,
+    ring: [[0.699999, 0], [0.899999, 0.00300001], [1.00001, 0.00299999], [1.2, 0.00350001], [1.44999, 0.00249999], [1.62001, 0]],
+    ripple: { height: 0.00499999, decay: 0.5 },
+    ball: { radius: 0.0649999, lift: [[0.25, 0], [0.399999, -0.2]] },
+    fade: [[0, 0.300001], [0.0350001, 1]],
+    colour: [[0.375, 0.200001], [0.579999, 1]],
+    gloss: [[0.25, 1], [0.420001, 0.100001], [0.600001, 0]],
+    // ASCII type style only: the floor's dots go dark as the lens settles, then
+    // the glyphs decode cell by cell into the clean wordmark
+    dots: [[0.9, 1], [1.19999, 0]],
+    resolve: [[1.24999, 0], [1.59999, 1]],
+    look: {
+      bloom: 0.0120001, ringWavelength: 0.0600001, ringWidth: 0.0600001, ringSpeed: 0.0800001, softbox: 2,
+      horizon: 0.249999, ringLight: 1.29999, rippleWavelength: 0.0800001, dispersion: 60, dispersionKnee: 0.299999
+    }
+  }
+];
+
+/* ---- Curves: monotone cubic Hermite (Fritsch–Carlson), held flat outside ---- */
+
+const slopeCache = new WeakMap();
+function slopesOf(curve) {
+  const cached = slopeCache.get(curve);
+  if (cached) return cached;
+  const n = curve.length;
+  const secant = new Float64Array(Math.max(0, n - 1));
+  for (let i = 0; i < n - 1; i++) secant[i] = (curve[i + 1][1] - curve[i][1]) / (curve[i + 1][0] - curve[i][0]);
+  // flat ends, so the hold outside the keys joins without a kink
+  const m = new Float64Array(n);
+  for (let i = 1; i < n - 1; i++) m[i] = (secant[i - 1] + secant[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    const s = secant[i];
+    if (s === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    // a tangent against the secant is zeroed before the length test, or the
+    // rescale below would bring it back and the curve would overshoot a peak
+    const alpha = Math.max(0, m[i] / s);
+    const beta = Math.max(0, m[i + 1] / s);
+    if (alpha === 0) m[i] = 0;
+    if (beta === 0) m[i + 1] = 0;
+    const len = Math.hypot(alpha, beta);
+    if (len > 3) { m[i] = (3 * alpha * s) / len; m[i + 1] = (3 * beta * s) / len; }
+  }
+  slopeCache.set(curve, m);
+  return m;
+}
+
+/** Samples a curve of [seconds, value] keys at time t. */
+function sampleCurve(curve, t) {
+  const n = curve.length;
+  if (n === 0) return 0;
+  if (n === 1 || t <= curve[0][0]) return curve[0][1];
+  if (t >= curve[n - 1][0]) return curve[n - 1][1];
+  let i = 0;
+  while (t > curve[i + 1][0]) i++;
+  const m = slopesOf(curve);
+  const [ta, va] = curve[i];
+  const [tb, vb] = curve[i + 1];
+  const dt = tb - ta;
+  const u = (t - ta) / dt, u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * va + (u3 - 2 * u2 + u) * dt * m[i] + (-2 * u3 + 3 * u2) * vb + (u3 - u2) * dt * m[i + 1];
+}
+
+/** Index of the shot showing at film time t (the last one from its end on). */
+function shotIndexAt(t) {
+  const i = SHOTS.findIndex((s) => t >= s.start && t < s.end);
+  return i < 0 ? SHOTS.length - 1 : i;
+}
+
+/** The dome at one instant of its shot: everything the optics pass needs. */
+function domeFrame(shot, look, t) {
+  const d = shot.dome;
+  const settle = sampleCurve(d.settle, t);
+  const morph = sampleCurve(d.morph, t);
+  const mix = (k) => d.from[k] + (d.to[k] - d.from[k]) * settle;
+  return {
+    radius: sampleCurve(d.radius, t),
+    height: Math.max(0, sampleCurve(d.height, t)) * look.dome,
+    exponent: 2 + (d.exponent - 2) * morph,
+    aspect: 1 + (d.aspect - 1) * morph,
+    settle,
+    crown: mix('crown'),
+    shoulder: mix('shoulder'),
+    flat: mix('flat'),
+    edge: mix('edge'),
+    ring: shot.ring ? sampleCurve(shot.ring, t) : 0,
+    ringReach: shot.ringReach ? sampleCurve(shot.ringReach, t) : look.ringOffset,
+    // the ripples decay from the shot's start and are gone once the dome settles
+    ripple: shot.ripple ? shot.ripple.height * Math.exp(-t / shot.ripple.decay) * (1 - settle) : 0
+  };
+}
+
+/** #rgb / #rrggbb to linear-light RGB. */
+function hexToLinear(hex) {
+  let h = String(hex ?? '').replace('#', '');
+  if (h.length === 3) h = [...h].map((c) => c + c).join('');
+  if (!/^[0-9a-f]{6}$/i.test(h)) return [0, 0, 0];
+  return [0, 2, 4].map((i) => {
+    const c = parseInt(h.slice(i, i + 2), 16) / 255;
+    return c <= 0.0404499 ? c / 12.92 : ((c + 0.055) / 1.05499) ** 2.40001;
+  });
+}
+
+/** Each shot's look with the panel's settings applied. */
+function looksFor(config) {
+  const ink = hexToLinear(config.logoColor);
+  const floor = hexToLinear(config.background);
+  return SHOTS.map((shot) => {
+    const look = { ...BASE_LOOK, ...shot.look };
+    look.dome *= config.bulge;
+    look.dispersion *= config.rainbow;
+    look.reflect *= config.gloss;
+    look.bloom *= config.glow;
+    look.logoColor = ink;
+    // the faint blue lift of the original floor rides on top; the grade's black
+    // level crushes it, so a black background stays black
+    look.floorColor = floor.map((c, i) => c + BASE_LOOK.floorColor[i]);
+    return look;
+  });
+}
+
+/** Half the visible height in world units for a stage aspect (width / height). */
+function viewHalf(aspect) {
+  return Math.max(1, CONTENT_HALF_WIDTH / Math.max(aspect, 1e-3));
+}
+
+/**
+ * Playback. Film time runs at `speed`, the last frame holds for `hold` seconds
+ * and the film starts over (`repeat: 'loop'`) or stays on it (`'once'`).
+ * Integrated, not derived from a wall clock, so a speed edit never jumps.
+ */
+function advanceFilm(clock, dt, { speed, hold, repeat }) {
+  let { t, held } = clock;
+  if (t < FILM_DURATION) {
+    t += dt * speed;
+    if (t >= FILM_DURATION) { held = (t - FILM_DURATION) / Math.max(speed, 1e-3); t = FILM_DURATION; }
+  } else held += dt;
+  if (t >= FILM_DURATION && repeat === 'loop' && held >= hold) {
+    // carry the overshoot so a loop keeps its rhythm at any frame rate
+    t = Math.min(FILM_DURATION, (held - hold) * speed);
+    held = 0;
+  }
+  return { t, held };
+}
+
+/**
+ * Where a mark sits: the whole image's rect in world units, scaled so its
+ * visible bounds (`ink`: x, y, w, h as fractions, y down) fill the shot's slot.
+ */
+function fitMark(slot, aspect, ink) {
+  const [bx, by, bw, bh] = ink;
+  const inkAspect = (bw * aspect) / bh;
+  const inkW = Math.min(slot.box[0], slot.box[1] * inkAspect);
+  const width = inkW / bw;
+  const height = width / aspect;
+  const cx = slot.center[0] - (bx + bw / 2 - 0.500001) * width;
+  const cy = slot.center[1] + (by + bh / 2 - 0.500001) * height;
+  return [cx - width / 2, cy - height / 2, width, height];
+}
+
+// The editor stores a "Solid" slot as a 16 px SVG rect: a plain tile of light.
+function isSolidSource(src) {
+  if (typeof src !== 'string' || !/^data:image\/svg\+xml/i.test(src)) return false;
+  try { return /<rect width="16" height="16" fill="/.test(decodeURIComponent(src)); } catch { return false; }
+}
+
+/* ---- ASCII type: the logo drawn as a grid of glyphs that the oil refracts ---- */
+
+// Rows of glyphs across a 2-unit-tall frame, the global contrast exponent and
+// the brightness of the dots on the empty floor.
+const DEFAULT_ASCII = { rows: 90, contrast: 1.6, dots: 0.0500001 };
+const ASCII_LIMITS = { rows: [30, 160], contrast: [1, 3], dots: [0, 0.300001] };
+
+// Every printable ASCII character is drawn once into an atlas, and each gets a
+// shape vector: how much ink sits under six staggered circles in its cell
+// (after Alex Harri's "ASCII characters are not pixels"), so a cell takes the
+// glyph whose shape fits the logo under it, not only its average brightness.
+const GLYPH_COLS = 16;
+const GLYPH_W = 48;
+const GLYPH_H = 80;
+const GLYPH_FIRST = 32;
+const GLYPH_COUNT = 126 - GLYPH_FIRST + 1;
+const CIRCLES = [[0.300001, 0.220001], [0.699999, 0.160001], [0.300001, 0.520001], [0.700001, 0.46], [0.3, 0.820001], [0.700001, 0.759999]];
+const CIRCLE_RADIUS = 0.2;
+// Symbols only: letters and digits read as words inside a logo.
+const GLYPH_CHARSET = ' .\'`,:;-_~^"=+*<>!|/\\()[]{}#%@&$';
+const GLYPH_FONT = '700 64px "DejaVu Sans Mono", "JetBrains Mono", ui-monospace, monospace';
+
+function asciiOptions(config) {
+  if (config.style !== 'ascii') return null;
+  const pick = (key, value) => {
+    const [min, max] = ASCII_LIMITS[key];
+    return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : DEFAULT_ASCII[key];
+  };
+  return { rows: pick('rows', config.asciiRows), contrast: pick('contrast', config.asciiContrast), dots: pick('dots', config.asciiDots) };
+}
+
+/** World size of one glyph cell and the atlas mip level that draws it `framePx` tall. */
+function typeCell(rows, framePx, half) {
+  const h = 2 / rows;
+  const px = framePx / rows / half;
+  return { cell: [(h * GLYPH_W) / GLYPH_H, h], lod: Math.max(0, Math.log2(GLYPH_H / px) - 0.500001) };
+}
+
+function buildGlyphs(charset = GLYPH_CHARSET) {
+  const atlas = document.createElement('canvas');
+  atlas.width = GLYPH_COLS * GLYPH_W;
+  atlas.height = Math.ceil(GLYPH_COUNT / GLYPH_COLS) * GLYPH_H;
+  const ctx = atlas.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff';
+  ctx.font = GLYPH_FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < GLYPH_COUNT; i++) {
+    const x = (i % GLYPH_COLS) * GLYPH_W;
+    const y = Math.floor(i / GLYPH_COLS) * GLYPH_H;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, GLYPH_W, GLYPH_H);
+    ctx.clip();
+    ctx.fillText(String.fromCharCode(GLYPH_FIRST + i), x + GLYPH_W / 2, y + GLYPH_H / 2 + 3);
+    ctx.restore();
+  }
+  const pixels = ctx.getImageData(0, 0, atlas.width, atlas.height).data;
+  const r = CIRCLE_RADIUS * GLYPH_W;
+  const raw = [];
+  for (let i = 0; i < GLYPH_COUNT; i++) {
+    const ox = (i % GLYPH_COLS) * GLYPH_W;
+    const oy = Math.floor(i / GLYPH_COLS) * GLYPH_H;
+    raw.push(CIRCLES.map(([cx, cy]) => {
+      let ink = 0, n = 0;
+      const px = cx * GLYPH_W, py = cy * GLYPH_H;
+      for (let y = Math.floor(py - r); y <= Math.ceil(py + r); y++) {
+        for (let x = Math.floor(px - r); x <= Math.ceil(px + r); x++) {
+          if ((x - px) ** 2 + (y - py) ** 2 > r * r) continue;
+          ink += pixels[((oy + y) * atlas.width + ox + x) * 4 + 3] / 255;
+          n++;
+        }
+      }
+      return n ? ink / n : 0;
+    }));
+  }
+  // Only the charset competes, normalised per circle over it, so its densest
+  // glyph spans the full range on each one.
+  const picks = [...new Set(charset)].map((c) => c.charCodeAt(0) - GLYPH_FIRST).filter((i) => i >= 0 && i < GLYPH_COUNT);
+  const max = CIRCLES.map((_, k) => Math.max(1e-6, ...picks.map((i) => raw[i][k])));
+  // Three texels per candidate: RGB = shape components 0-2 and 3-5, then R = its atlas index.
+  const shapes = document.createElement('canvas');
+  shapes.width = 3;
+  shapes.height = picks.length;
+  const s = shapes.getContext('2d');
+  const img = s.createImageData(3, picks.length);
+  picks.forEach((g, row) => {
+    for (let k = 0; k < 6; k++) img.data[(row * 3 + Math.floor(k / 3)) * 4 + (k % 3)] = Math.round((raw[g][k] / max[k]) * 255);
+    img.data[(row * 3 + 2) * 4] = g;
+    // opaque, so the canvas never premultiplies the values
+    for (let t = 0; t < 3; t++) img.data[(row * 3 + t) * 4 + 3] = 255;
+  });
+  s.putImageData(img, 0, 0);
+  return { atlas, shapes, count: picks.length, dot: '.'.charCodeAt(0) - GLYPH_FIRST };
+}
+
+/* ---- Corner words: they scramble in on load and again while the type decodes ---- */
+
+const CORNER_NOISE = GLYPH_CHARSET.replace(/\s/g, '');
+const CORNER_LOAD_SECONDS = 0.599999;
+const CORNER_LIMIT = 16;
+// Film seconds in which the type decodes into the wordmark.
+const DECODE = (() => {
+  const shot = SHOTS.find((s) => s.resolve);
+  return [shot.start + shot.resolve[0][0], shot.start + shot.resolve.at(-1)[0]];
+})();
+// A stable 0..1 per letter, so each one settles at its own moment.
+const letterOrder = (word, letter) => {
+  const x = Math.sin(word * 127.1 + letter * 311.701) * 43758.54529;
+  return x - Math.floor(x);
+};
+
+/** Corner progress at film time t, `sinceLoad` seconds after mounting: 0 all noise, 1 the words. */
+function cornerProgress(t, sinceLoad) {
+  if (sinceLoad < CORNER_LOAD_SECONDS) return Math.max(0, sinceLoad / CORNER_LOAD_SECONDS);
+  const [a, b] = DECODE;
+  return t < a || t > b ? 1 : (t - a) / (b - a);
+}
+
+/** Word `w` at progress p; `tick` picks which noise glyphs stand in for unsettled letters. */
+function scrambleWord(word, w, p, tick) {
+  return [...word].map((c, i) => (c === ' ' || p >= 0.149999 + 0.849999 * letterOrder(w, i)
+    ? c
+    : CORNER_NOISE[Math.floor(letterOrder(w + tick, i) * CORNER_NOISE.length)])).join('');
+}
+
+/** Up to four words, upper-cased and trimmed: top left, top right, bottom left, bottom right. */
+function cornerWords(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 4)
+    .map((word) => (typeof word === 'string' ? word.trim().slice(0, CORNER_LIMIT).toUpperCase() : ''));
+}
+
+/* ---- Shaders ---- */
+
+const PRELUDE = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+`;
+
+const VERTEX = `#version 300 es
+out vec2 vUv;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  vUv = p;
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const NOISE = `
+float noise2(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+`;
+
+// Glyph lookups shared by the type passes; the atlas layout matches buildGlyphs.
+const GLYPH = `
+const float GLYPH_COLS = ${GLYPH_COLS}.0;
+const vec2 GLYPH_PX = vec2(${GLYPH_W}.0, ${GLYPH_H}.0);
+
+// coverage of glyph i at f (cell space, y down)
+float glyphInk(sampler2D atlas, float i, vec2 f, float lod) {
+  vec2 size = vec2(textureSize(atlas, 0));
+  vec2 cell = vec2(mod(i, GLYPH_COLS), floor(i / GLYPH_COLS));
+  // half a texel off the cell edge, so filtering never reaches the neighbour
+  vec2 inner = clamp(f * GLYPH_PX, vec2(0.5), GLYPH_PX - 0.5);
+  return textureLod(atlas, (cell * GLYPH_PX + inner) / size, lod).a;
+}
+
+// the atlas index of the glyph whose six-circle shape is nearest to (a, b)
+int nearestGlyph(sampler2D shapes, int count, vec3 a, vec3 b) {
+  int best = 0;
+  float bestD = 1e9;
+  for (int i = 0; i < 128; i++) {
+    if (i >= count) break;
+    vec3 da = texelFetch(shapes, ivec2(0, i), 0).rgb - a;
+    vec3 db = texelFetch(shapes, ivec2(1, i), 0).rgb - b;
+    float d = dot(da, da) + dot(db, db);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return int(texelFetch(shapes, ivec2(2, best), 0).r * 255.0 + 0.5);
+}
+`;
+
+// One texel per cell of the type floor: R = the glyph whose shape best matches
+// the logo under the cell, G = how bright it is drawn. Empty cells get a faint
+// dot so the lens has a grid to bend.
+const TYPEMAP_FS = `${PRELUDE}
+uniform sampler2D uMark;
+uniform vec4 uMarkRect;
+uniform vec2 uMarkSize;
+uniform vec2 uTypeOrigin;
+uniform vec2 uTypeCell;
+uniform sampler2D uShapes;
+uniform int uCount;
+uniform float uContrast;
+uniform float uDots;
+uniform float uDotGlyph;
+out vec4 outColor;
+${GLYPH}
+const vec2 CIRCLE[6] = vec2[6](${CIRCLES.map(([x, y]) => `vec2(${x.toFixed(3)}, ${y.toFixed(3)})`).join(', ')});
+const float CIRCLE_R = ${CIRCLE_RADIUS.toFixed(3)};
+
+// global contrast: normalise by the largest component, raise, scale back
+void enhance(inout vec3 a, inout vec3 b, float k) {
+  float m = max(max(max(a.x, a.y), max(a.z, b.x)), max(b.y, b.z));
+  if (m <= 0.0) return;
+  a = pow(a / m, vec3(k)) * m;
+  b = pow(b / m, vec3(k)) * m;
+}
+
+float coverage(vec2 q, float lod) {
+  vec2 uv = (q - uMarkRect.xy) / uMarkRect.zw;
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
+  return textureLod(uMark, vec2(uv.x, 1.0 - uv.y), lod).a;
+}
+
+void main() {
+  vec2 lo = uTypeOrigin + floor(gl_FragCoord.xy) * uTypeCell;
+  float texelsPerUnit = uMarkSize.x / uMarkRect.z;
+  float lod = log2(max(1.0, 2.0 * CIRCLE_R * uTypeCell.x * texelsPerUnit));
+  float v[6];
+  for (int k = 0; k < 6; k++) {
+    vec2 c = CIRCLE[k];
+    v[k] = coverage(lo + vec2(c.x, 1.0 - c.y) * uTypeCell, lod);
+  }
+  vec3 a = vec3(v[0], v[1], v[2]);
+  vec3 b = vec3(v[3], v[4], v[5]);
+  float mean = (a.x + a.y + a.z + b.x + b.y + b.z) / 6.0;
+  if (max(max(a.x, a.y), max(max(a.z, b.x), max(b.y, b.z))) < 0.04) {
+    outColor = vec4(uDotGlyph, uDots, 0.0, 1.0);
+    return;
+  }
+  enhance(a, b, uContrast);
+  outColor = vec4(float(nearestGlyph(uShapes, uCount, a, b)), 1.0, mean, 1.0);
+}
+`;
+
+const REFRACT_FS = `${PRELUDE}
+in vec2 vUv;
+uniform vec2 uCenter;
+uniform float uHalf;
+uniform float uAspect;
+uniform sampler2D uMark;
+uniform vec4 uMarkRect;
+uniform vec2 uMarkSize;
+uniform vec3 uInk;
+uniform vec3 uFloor;
+uniform float uDepth;
+uniform float uIor;
+uniform float uDispersion;
+uniform float uKnee;
+uniform float uSlopeCap;
+uniform int uSamples;
+uniform float uDefocus;
+uniform float uBlur;
+uniform float uReflect;
+uniform float uSoftbox;
+uniform float uWalls;
+uniform float uRingLight;
+uniform float uRingSpread;
+uniform vec4 uBall;
+uniform vec2 uDomeCenter;
+uniform vec3 uDome;
+uniform float uDomeAspect;
+uniform vec3 uShape;
+uniform float uEdge;
+uniform vec4 uWave;
+uniform float uWavePhase;
+uniform vec4 uRipple;
+uniform float uReveal;
+uniform float uRevealSoft;
+uniform float uSeed;
+// the type floor (ASCII style); uType 0 draws the logo itself
+uniform int uType;
+uniform sampler2D uTypeMap;
+uniform vec2 uTypeOrigin;
+uniform vec2 uTypeCell;
+uniform sampler2D uAtlas;
+uniform float uAtlasLod;
+uniform float uResolve;
+out vec4 outColor;
+${NOISE}
+${GLYPH}
+float footprint(vec2 o) {
+  vec2 d = abs(o) / (uDome.x * vec2(uDomeAspect, 1.0));
+  return pow(pow(d.x, uDome.z) + pow(d.y, uDome.z), 1.0 / uDome.z);
+}
+
+float domeHeight(vec2 p) {
+  if (uDome.x <= 0.0) return 0.0;
+  vec2 o = p - uDomeCenter;
+  vec2 d = abs(o) / (uDome.x * vec2(uDomeAspect, 1.0));
+  float rho = pow(pow(d.x, uDome.z) + pow(d.y, uDome.z), 1.0 / uDome.z);
+  float beyond = length(o) * (1.0 - 1.0 / max(rho, 1e-4));
+  float e = (beyond - uWave.w) / max(uWave.y, 1e-4);
+  float train = uWave.z > 0.0 ? cos(6.2831853 * (beyond - uWave.w) / uWave.z - uWavePhase) : 1.0;
+  float wave = uWave.x * exp(-e * e) * train;
+  if (rho >= 1.0 || uDome.y <= 0.0) return wave;
+  float r2 = dot(d, d);
+  float body = exp(-uShape.x * r2 - uShape.z * r2 * r2);
+  return wave + uDome.y * body * pow(1.0 - pow(rho, uShape.y), uEdge);
+}
+
+float rippleHeight(vec2 p) {
+  if (uRipple.x <= 0.0 || uDome.x <= 0.0) return 0.0;
+  float r = length(p - uDomeCenter);
+  float fade = 1.0 - smoothstep(0.0, uRipple.w * uDome.x, r);
+  return uRipple.x * fade * sin(6.2831853 * r / uRipple.y - uRipple.z);
+}
+
+float height(vec2 p) { return domeHeight(p) + rippleHeight(p); }
+
+float localDispersion = 0.0;
+
+float indexAt(float n589, float lambda) {
+  float B = 0.0044 * localDispersion;
+  return n589 + B * (1.0 / (lambda * lambda) - 1.0 / (0.5893 * 0.5893));
+}
+
+float gauss2(float x, float mu, float s1, float s2) {
+  float t = (x - mu) / (x < mu ? s1 : s2);
+  return exp(-0.5 * t * t);
+}
+
+vec3 response(float lambda) {
+  float l = lambda * 1000.0;
+  float X = 1.056 * gauss2(l, 599.8, 37.9, 31.0) + 0.362 * gauss2(l, 442.0, 16.0, 26.7) - 0.065 * gauss2(l, 501.1, 20.4, 26.2);
+  float Y = 0.821 * gauss2(l, 568.8, 46.9, 40.5) + 0.286 * gauss2(l, 530.9, 16.3, 31.1);
+  float Z = 1.217 * gauss2(l, 437.0, 11.8, 36.0) + 0.681 * gauss2(l, 459.0, 26.0, 13.8);
+  return mat3(3.2406, -0.9689, 0.0557, -1.5372, 1.8758, -0.2040, -0.4986, 0.0415, 1.0570) * vec3(X, Y, Z);
+}
+
+vec3 studio(vec3 r) {
+  if (r.z <= 0.0) return vec3(0.0);
+  vec2 s = r.xy / max(r.z, 0.05);
+  float key = 1.0 - smoothstep(0.0, 0.3, length(max(abs(s - vec2(-1.5, 0.1)) - vec2(0.25, 0.55), 0.0)));
+  float fill = 1.0 - smoothstep(0.0, 0.4, length(max(abs(s - vec2(1.8, -0.2)) - vec2(0.2, 0.7), 0.0)));
+  float walls = uWalls * smoothstep(1.2, 4.0, length(s));
+  float ring = exp(-pow((length(s) - 0.8) / uRingSpread, 2.0)) * smoothstep(0.15, 0.4, length(s));
+  return vec3(0.95, 0.97, 1.0) * (uSoftbox * (key + 0.25 * fill) + uRingLight * ring + walls);
+}
+
+float lit(vec2 q) {
+  if (uReveal < 0.5 || uDome.x <= 0.0) return 1.0;
+  float rho = footprint(q - uDomeCenter);
+  return 1.0 - smoothstep(1.0 - uRevealSoft, 1.0, rho);
+}
+
+vec4 markAt(vec2 q, float lod) {
+  vec2 uv = (q - uMarkRect.xy) / uMarkRect.zw;
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);
+  return textureLod(uMark, vec2(uv.x, 1.0 - uv.y), lod);
+}
+
+// the type floor's ink at q: the cell's glyph, weighted by the cell's brightness
+float typeAt(vec2 q) {
+  vec2 g = (q - uTypeOrigin) / uTypeCell;
+  ivec2 c = ivec2(floor(g));
+  ivec2 dims = textureSize(uTypeMap, 0);
+  if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, dims))) return 0.0;
+  vec4 t = texelFetch(uTypeMap, c, 0);
+  vec2 f = fract(g);
+  return t.g * glyphInk(uAtlas, t.r, vec2(f.x, 1.0 - f.y), uAtlasLod);
+}
+
+// the floor's ink at q; on the type floor each cell decodes into the logo at its own moment
+float floorInk(vec2 q, float lod) {
+  if (uType != 1) return markAt(q, lod).a;
+  float type = typeAt(q);
+  if (uResolve <= 0.0) return type;
+  float order = noise2(floor((q - uTypeOrigin) / uTypeCell));
+  return mix(type, markAt(q, lod).a, clamp((uResolve * 1.3 - order) / 0.3, 0.0, 1.0));
+}
+
+void main() {
+  vec2 p = uCenter + (vUv * 2.0 - 1.0) * vec2(uAspect, 1.0) * uHalf;
+  vec3 V = vec3(0.0, 0.0, -1.0);
+
+  if (uBall.w > 0.0) {
+    vec2 d = p - uBall.xy;
+    float r2 = uBall.w * uBall.w - dot(d, d);
+    if (r2 > 0.0) {
+      float zHit = uBall.z + sqrt(r2);
+      if (zHit > height(p)) {
+        vec3 N = normalize(vec3(d, zHit - uBall.z));
+        vec3 R = reflect(V, N);
+        vec2 s = R.xy / max(R.z, 0.05);
+        float rim = 0.12 * smoothstep(0.4, 3.0, length(s));
+        vec3 col = 0.5 * (studio(R) - vec3(uWalls * smoothstep(1.2, 4.0, length(s)))) + rim + 0.015;
+        col *= mix(1.0, 0.35, smoothstep(0.9, 0.995, R.z));
+        outColor = vec4(col, 1.0);
+        return;
+      }
+    }
+  }
+
+  const float h = 0.0015;
+  float z = height(p);
+  float zx1 = height(p + vec2(h, 0.0)), zx0 = height(p - vec2(h, 0.0));
+  float zy1 = height(p + vec2(0.0, h)), zy0 = height(p - vec2(0.0, h));
+  vec2 grad = vec2(zx1 - zx0, zy1 - zy0) / (2.0 * h);
+  if (uSlopeCap > 0.0) grad *= min(1.0, uSlopeCap / max(length(grad), 1e-6));
+  float curv = (zx1 + zx0 + zy1 + zy0 - 4.0 * z) / (h * h);
+  vec3 N = normalize(vec3(-grad, 1.0));
+
+  float g2 = dot(grad, grad);
+  float k2 = uKnee * uKnee;
+  localDispersion = uDispersion * (k2 > 0.0 ? g2 / (g2 + k2) : 1.0);
+
+  float texelsPerUnit = uMarkSize.x / uMarkRect.z;
+  float spread = uDefocus * uDepth * abs(curv) * 0.02 * texelsPerUnit;
+  float lod = uBlur + log2(1.0 + spread);
+
+  float jitter = noise2(gl_FragCoord.xy + uSeed * 17.0);
+  vec3 sum = vec3(0.0);
+  vec3 norm = vec3(0.0);
+  int count = max(uSamples, 1);
+  for (int i = 0; i < 64; i++) {
+    if (i >= count) break;
+    float lambda = mix(0.38, 0.72, (float(i) + jitter) / float(count));
+    vec3 w = response(lambda);
+    vec3 T = refract(V, N, 1.0 / indexAt(uIor, lambda));
+    vec2 q = p + T.xy * (z + uDepth) / max(-T.z, 1e-3);
+    sum += w * mix(uFloor, uInk, floorInk(q, lod) * lit(q));
+    norm += w;
+  }
+  vec3 col = sum / norm;
+  float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  float lowest = min(col.r, min(col.g, col.b));
+  if (lowest < 0.0) col = lum > 0.0 ? mix(vec3(lum), col, lum / (lum - lowest)) : vec3(0.0);
+
+  float cosI = clamp(N.z, 0.0, 1.0);
+  float r0 = pow((uIor - 1.0) / (uIor + 1.0), 2.0);
+  float F = r0 + (1.0 - r0) * pow(1.0 - cosI, 5.0);
+  col = col * (1.0 - F) + uReflect * F * studio(reflect(V, N));
+  outColor = vec4(col, 1.0);
+}
+`;
+
+const ACCUMULATE_FS = `${PRELUDE}
+in vec2 vUv;
+uniform sampler2D uSrc;
+uniform float uWeight;
+out vec4 outColor;
+void main() { outColor = texture(uSrc, vUv) * uWeight; }
+`;
+
+const BLOOM_DOWN_FS = `${PRELUDE}
+in vec2 vUv;
+uniform sampler2D uSrc;
+uniform vec2 uTexel;
+out vec4 outColor;
+void main() {
+  vec4 c = texture(uSrc, vUv) * 4.0;
+  c += texture(uSrc, vUv + uTexel * vec2(-1.0, -1.0));
+  c += texture(uSrc, vUv + uTexel * vec2(1.0, -1.0));
+  c += texture(uSrc, vUv + uTexel * vec2(-1.0, 1.0));
+  c += texture(uSrc, vUv + uTexel * vec2(1.0, 1.0));
+  outColor = c / 8.0;
+}
+`;
+
+const BLOOM_UP_FS = `${PRELUDE}
+in vec2 vUv;
+uniform sampler2D uSrc;
+uniform sampler2D uBase;
+uniform vec2 uTexel;
+uniform float uRadius;
+out vec4 outColor;
+void main() {
+  vec2 o = uTexel * uRadius;
+  vec4 c = texture(uSrc, vUv + vec2(-o.x * 2.0, 0.0)) + texture(uSrc, vUv + vec2(o.x * 2.0, 0.0));
+  c += texture(uSrc, vUv + vec2(0.0, -o.y * 2.0)) + texture(uSrc, vUv + vec2(0.0, o.y * 2.0));
+  c += (texture(uSrc, vUv + vec2(-o.x, -o.y)) + texture(uSrc, vUv + vec2(o.x, -o.y)) + texture(uSrc, vUv + vec2(-o.x, o.y)) + texture(uSrc, vUv + vec2(o.x, o.y))) * 2.0;
+  outColor = texture(uBase, vUv) + c / 12.0;
+}
+`;
+
+const GRADE_FS = `${PRELUDE}
+in vec2 vUv;
+uniform sampler2D uSrc;
+uniform sampler2D uGlow;
+uniform float uGlowAmount;
+uniform vec3 uGlowTint;
+uniform vec3 uBalance;
+uniform float uVignette;
+uniform float uExposure;
+uniform float uFade;
+uniform float uSaturation;
+uniform float uBlack;
+uniform float uGrain;
+uniform float uSeed;
+uniform float uAspect;
+out vec4 outColor;
+${NOISE}
+vec3 encodeSrgb(vec3 c) {
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+void main() {
+  vec3 c = texture(uSrc, vUv).rgb;
+  c += uGlowAmount * uGlowTint * texture(uGlow, vUv).rgb;
+  c *= uBalance;
+  vec2 v = (vUv - 0.5) * vec2(uAspect, 1.0);
+  c *= 1.0 - uVignette * dot(v, v);
+  c *= uExposure * uFade;
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = max(vec3(lum) + (c - vec3(lum)) * uSaturation, 0.0);
+  vec3 over = max(c - 0.8, 0.0);
+  c = min(c, 0.8) + over / (1.0 + over / 0.2);
+  vec3 s = encodeSrgb(clamp(c, 0.0, 1.0));
+  s = max(s - uBlack, 0.0) / (1.0 - uBlack);
+  s += uGrain * (noise2(gl_FragCoord.xy + uSeed * 31.0) - 0.5);
+  outColor = vec4(s, 1.0);
+}
+`;
+
+/* ---- WebGL 2 plumbing: fullscreen-triangle programs and float targets ---- */
+
+function compile(gl, kind, source) {
+  const s = gl.createShader(kind);
+  gl.shaderSource(s, source);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`Shader failed to compile: ${gl.getShaderInfoLog(s) ?? ''}`);
+  return s;
+}
+
+function makeProgram(gl, fragment) {
+  const prog = gl.createProgram();
+  const vs = compile(gl, gl.VERTEX_SHADER, VERTEX);
+  const fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`Program failed to link: ${gl.getProgramInfoLog(prog) ?? ''}`);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  const slots = new Map();
+  const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const info = gl.getActiveUniform(prog, i);
+    const loc = gl.getUniformLocation(prog, info.name);
+    if (loc) slots.set(info.name.replace(/\[0\]$/, ''), { loc, type: info.type });
+  }
+  return {
+    run(into, uniforms) {
+      gl.useProgram(prog);
+      let unit = 0;
+      for (const name in uniforms) {
+        const slot = slots.get(name);
+        if (!slot) continue;
+        const v = uniforms[name];
+        const { loc, type } = slot;
+        if (typeof v === 'number') {
+          if (type === gl.INT || type === gl.BOOL) gl.uniform1i(loc, v);
+          else gl.uniform1f(loc, v);
+        } else if ('texture' in v) {
+          gl.activeTexture(gl.TEXTURE0 + unit);
+          gl.bindTexture(gl.TEXTURE_2D, v.texture);
+          gl.uniform1i(loc, unit++);
+        } else if (type === gl.FLOAT_VEC2) gl.uniform2f(loc, v[0], v[1]);
+        else if (type === gl.FLOAT_VEC3) gl.uniform3f(loc, v[0], v[1], v[2]);
+        else if (type === gl.FLOAT_VEC4) gl.uniform4f(loc, v[0], v[1], v[2], v[3]);
+        else gl.uniform1f(loc, v[0]);
+      }
+      if (into) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, into.fbo);
+        gl.viewport(0, 0, into.width, into.height);
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+    dispose() { gl.deleteProgram(prog); }
+  };
+}
+
+function makeSurface(gl, width, height, format, linear) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  if (format === 'f32') gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0, gl.RGBA, gl.FLOAT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  const filter = linear ? gl.LINEAR : gl.NEAREST;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  if (status !== gl.FRAMEBUFFER_COMPLETE) throw new Error(`Render target incomplete (${format}): 0x${status.toString(16)}`);
+  return { fbo, tex, width, height };
+}
+
+function releaseSurface(gl, s) {
+  gl.deleteFramebuffer(s.fbo);
+  gl.deleteTexture(s.tex);
+}
+
+/* ---- Marks: an SVG or bitmap becomes a white coverage mask ---- */
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    if (!/^(data|blob):/i.test(src)) img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Could not load ${src.slice(0, 80)}`));
+    img.src = src;
+  });
+}
+
+function imageAspect(img) {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  return w > 0 && h > 0 ? w / h : 1;
+}
+
+function readPixels(img, w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h).data;
+}
+
+const coverageOf = (px, i, mode) => {
+  const lum = 0.2126 * px[i] + 0.715199 * px[i + 1] + 0.0721999 * px[i + 2];
+  return mode === 'alpha' ? px[i + 3] : mode === 'luminance' ? lum * (px[i + 3] / 255) : 255 - lum * (px[i + 3] / 255);
+};
+
+// Transparent images use alpha; opaque ones whichever of light-on-dark or
+// dark-on-light fits.
+function guessMode(img) {
+  const w = 64;
+  const h = Math.max(1, Math.round(64 / imageAspect(img)));
+  const px = readPixels(img, w, h);
+  let clear = 0, lum = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 250) clear++;
+    lum += (0.2126 * px[i] + 0.715201 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+  }
+  const n = px.length / 4;
+  if (clear > n * 0.02) return 'alpha';
+  return lum / n > 0.499999 ? 'inverse' : 'luminance';
+}
+
+// Visible bounds as fractions of the image: x, y, w, h (y down).
+function inkBounds(img, mode) {
+  const aspect = imageAspect(img);
+  const w = aspect >= 1 ? 512 : Math.max(1, Math.round(512 * aspect));
+  const h = aspect >= 1 ? Math.max(1, Math.round(512 / aspect)) : 512;
+  const px = readPixels(img, w, h);
+  let minX = w, minY = h, maxX = -1, maxY = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (coverageOf(px, (y * w + x) * 4, mode) < 128) continue;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (maxX < 0) return [0, 0, 1, 1];
+  return [minX / w, minY / h, (maxX + 1 - minX) / w, (maxY + 1 - minY) / h];
+}
+
+async function prepareMark(src, slot, texelScale) {
+  const img = await loadImage(src);
+  const solid = isSolidSource(src);
+  const mode = solid ? 'alpha' : guessMode(img);
+  const aspect = imageAspect(img);
+  const rect = fitMark(slot, aspect, solid ? [0, 0, 1, 1] : inkBounds(img, mode));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.min(4096, Math.round(rect[2] * TEXELS_PER_UNIT * texelScale)));
+  c.height = Math.max(1, Math.round(c.width / aspect));
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  const px = data.data;
+  for (let i = 0; i < px.length; i += 4) {
+    px[i + 3] = Math.round(solid ? 255 : coverageOf(px, i, mode));
+    px[i] = px[i + 1] = px[i + 2] = 255;
+  }
+  ctx.putImageData(data, 0, 0);
+  return { canvas: c, rect };
+}
+
+// Whether WebGL here is a software rasteriser (SwiftShader in headless Chromium,
+// llvmpipe under Mesa); it starts at the lowest quality and draws ~10 fps.
+function isSoftwareGL(gl) {
+  try {
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    return /swiftshader|llvmpipe|softpipe|software/i.test(name);
+  } catch {
+    return false;
+  }
+}
+
+// Fewer subframes first, then fewer pixels.
+const QUALITY = [[1, undefined], [1, 4], [0.800001, 4], [0.650001, 4], [0.5, 3], [0.4, 2]];
+
+/* ---- The renderer: one frame is a pure function of film time ---- */
+
+function createRenderer(gl, canvas, { software }) {
+  const floatLinear = !!gl.getExtension('OES_texture_float_linear');
+  const programs = {
+    refract: makeProgram(gl, REFRACT_FS),
+    accumulate: makeProgram(gl, ACCUMULATE_FS),
+    bloomDown: makeProgram(gl, BLOOM_DOWN_FS),
+    bloomUp: makeProgram(gl, BLOOM_UP_FS),
+    grade: makeProgram(gl, GRADE_FS)
+  };
+  let width = 0, height = 0;
+  let frame = null, accum = null, down = [], up = [];
+  const marks = [null, null];
+
+  function allocate(w, h) {
+    for (const s of [frame, accum, ...down, ...up]) if (s) releaseSurface(gl, s);
+    width = canvas.width = w;
+    height = canvas.height = h;
+    frame = makeSurface(gl, w, h, 'f32', false);
+    // a float target is only filterable with OES_texture_float_linear
+    accum = makeSurface(gl, w, h, floatLinear ? 'f32' : 'f16', true);
+    down = [];
+    up = [];
+    for (let i = 0; i < BLOOM_LEVELS; i++) {
+      w = Math.max(1, w >> 1);
+      h = Math.max(1, h >> 1);
+      down.push(makeSurface(gl, w, h, 'f16', true));
+      if (i < BLOOM_LEVELS - 1) up.push(makeSurface(gl, w, h, 'f16', true));
+    }
+  }
+
+  function resize(w, h) {
+    w = Math.max(1, Math.round(w));
+    h = Math.max(1, Math.round(h));
+    if (!frame) return allocate(w, h);
+    // reallocating is costly: skip size changes too small to see, but never
+    // let the aspect drift, which would stretch the picture
+    const sizeMoved = Math.abs(w - width) / width > 0.04 || Math.abs(h - height) / height > 0.0399999;
+    const aspectMoved = Math.abs(w / h - width / height) / (width / height) > 0.00499999;
+    if (sizeMoved || aspectMoved) allocate(w, h);
+  }
+
+  function imageTexture(source) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    return tex;
+  }
+
+  function setMark(index, prepared) {
+    const tex = imageTexture(prepared.canvas);
+    const prev = marks[index];
+    marks[index] = { tex, rect: prepared.rect, size: [prepared.canvas.width, prepared.canvas.height] };
+    if (prev) gl.deleteTexture(prev.tex);
+  }
+
+  /** The mark's rectangle at shot time t, shrunk by the shot's recede curve. */
+  function markRect(shot, mark, t) {
+    const k = shot.recede ? sampleCurve(shot.recede, t) : 1;
+    // without a mark the oil still moves over an empty floor
+    const [mx, my, mw, mh] = mark ? mark.rect : [0, 0, 1, 1];
+    return [mx + (mw * (1 - k)) / 2, my + (mh * (1 - k)) / 2, mw * k, mh * k];
+  }
+
+  /* The ASCII type floor, built on first use: glyph atlas, shape table and one map texel per cell. */
+  let type = null;
+  function typeKit() {
+    if (!type) {
+      const glyphs = buildGlyphs();
+      type = {
+        program: makeProgram(gl, TYPEMAP_FS),
+        atlas: imageTexture(glyphs.atlas),
+        shapes: imageTexture(glyphs.shapes),
+        count: glyphs.count,
+        dot: glyphs.dot,
+        map: null
+      };
+    }
+    return type;
+  }
+
+  /** Builds the type floor for shot time t: the glyph grid covering the view plus a margin. */
+  function typePass(shot, mark, t, aspect, ascii) {
+    const kit = typeKit();
+    const half = viewHalf(aspect);
+    const { cell, lod } = typeCell(ascii.rows, height, half);
+    // refraction pulls the floor in from outside the frame
+    const margin = 0.799999;
+    const hw = aspect * half + margin;
+    const hh = half + margin;
+    const origin = [Math.floor(-hw / cell[0]) * cell[0], Math.floor(-hh / cell[1]) * cell[1]];
+    const cols = Math.ceil((2 * hw) / cell[0]) + 2;
+    const rows = Math.ceil((2 * hh) / cell[1]) + 2;
+    if (!kit.map || kit.map.width !== cols || kit.map.height !== rows) {
+      if (kit.map) releaseSurface(gl, kit.map);
+      kit.map = makeSurface(gl, cols, rows, 'f16', false);
+    }
+    kit.program.run(kit.map, {
+      uMark: { texture: mark ? mark.tex : emptyTex },
+      uMarkRect: markRect(shot, mark, t),
+      uMarkSize: mark ? mark.size : [1, 1],
+      uTypeOrigin: origin,
+      uTypeCell: cell,
+      uShapes: { texture: kit.shapes },
+      uCount: kit.count,
+      uContrast: ascii.contrast,
+      uDots: ascii.dots * (shot.dots ? sampleCurve(shot.dots, t) : 1),
+      uDotGlyph: kit.dot
+    });
+    return { origin, cell, lod, map: kit.map.tex, atlas: kit.atlas };
+  }
+
+  function clearSurface(s) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo);
+    gl.viewport(0, 0, s.width, s.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  function refractPass(shot, look, mark, t, seed, aspect, typed) {
+    const d = domeFrame(shot, look, t);
+    const [cx, cy] = shot.dome.center;
+    const ball = shot.ball ? [cx, cy, d.height + sampleCurve(shot.ball.lift, t), shot.ball.radius] : [0, 0, 0, 0];
+    programs.refract.run(frame, {
+      uCenter: [0, 0],
+      uHalf: viewHalf(aspect),
+      uAspect: aspect,
+      uMark: { texture: mark ? mark.tex : emptyTex },
+      uMarkRect: markRect(shot, mark, t),
+      uMarkSize: mark ? mark.size : [1, 1],
+      uInk: look.logoColor,
+      uFloor: look.floorColor,
+      uDepth: look.depth,
+      uIor: look.iorOil,
+      uDispersion: look.dispersion * (shot.colour ? sampleCurve(shot.colour, t) : 1),
+      uKnee: look.dispersionKnee,
+      uSlopeCap: look.maxSlope,
+      uSamples: Math.round(software ? Math.min(6, look.wavelengths) : look.wavelengths),
+      uDefocus: look.defocus,
+      uBlur: look.blur,
+      uReflect: look.reflect * (shot.gloss ? sampleCurve(shot.gloss, t) : 1),
+      uSoftbox: look.softbox,
+      uWalls: look.horizon,
+      uRingLight: look.ringLight,
+      uRingSpread: look.ringLightWidth,
+      uBall: ball,
+      uDomeCenter: shot.dome.center,
+      uDome: [d.radius, d.height, d.exponent],
+      uDomeAspect: d.aspect,
+      uShape: [d.crown, d.flat, d.shoulder],
+      uEdge: d.edge,
+      uWave: [d.ring, look.ringWidth, look.ringWavelength, d.ringReach],
+      uWavePhase: look.ringWavelength > 0 ? (2 * Math.PI * look.ringSpeed * t) / look.ringWavelength : 0,
+      uRipple: [d.ripple, look.rippleWavelength, (2 * Math.PI * look.rippleSpeed * t) / look.rippleWavelength, look.rippleReach],
+      uReveal: look.reveal,
+      uRevealSoft: look.revealSoft,
+      uSeed: seed,
+      // glass: the type samplers still need a bound texture, never the frame being drawn
+      uType: typed ? 1 : 0,
+      uTypeMap: { texture: typed ? typed.map : emptyTex },
+      uTypeOrigin: typed ? typed.origin : [0, 0],
+      uTypeCell: typed ? typed.cell : [1, 1],
+      uAtlas: { texture: typed ? typed.atlas : emptyTex },
+      uAtlasLod: typed ? typed.lod : 0,
+      uResolve: typed && shot.resolve ? sampleCurve(shot.resolve, t) : 0
+    });
+  }
+
+  function finish(look, fade, aspect) {
+    let src = accum;
+    for (const level of down) {
+      programs.bloomDown.run(level, { uSrc: { texture: src.tex }, uTexel: [1 / src.width, 1 / src.height] });
+      src = level;
+    }
+    let lo = down[down.length - 1];
+    for (let i = down.length - 2; i >= 0; i--) {
+      const out = up[i];
+      programs.bloomUp.run(out, {
+        uSrc: { texture: lo.tex },
+        uBase: { texture: down[i].tex },
+        uTexel: [1 / lo.width, 1 / lo.height],
+        uRadius: look.bloomRadius
+      });
+      lo = out;
+    }
+    programs.grade.run(null, {
+      uSrc: { texture: accum.tex },
+      uGlow: { texture: up[0].tex },
+      uGlowAmount: look.bloom,
+      uGlowTint: look.glowTint,
+      uBalance: look.balance,
+      uVignette: look.vignette,
+      uExposure: look.exposure,
+      uFade: fade,
+      uSaturation: look.saturation,
+      uBlack: look.black,
+      uGrain: look.grain,
+      uSeed: 0,
+      uAspect: aspect
+    });
+  }
+
+  // a 1x1 transparent texture stands in for a mark that has not loaded
+  const emptyTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, emptyTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+
+  return {
+    resize,
+    setMark,
+    get width() { return width; },
+    get height() { return height; },
+    /** `ascii` (from asciiOptions) draws the logo as type; null keeps the glass. */
+    render(t, looks, subframes, ascii) {
+      if (!frame) return;
+      const index = shotIndexAt(t);
+      const shot = SHOTS[index];
+      const look = looks[index];
+      const aspect = width / height;
+      const K = Math.max(1, Math.round(subframes ?? look.subframes));
+      const open = look.shutter / FPS;
+      // one type floor per frame, at its centre time
+      const typed = ascii ? typePass(shot, marks[index], t - shot.start, aspect, ascii) : null;
+      clearSurface(accum);
+      for (let k = 0; k < K; k++) {
+        // subframes spread across the open shutter, centred on t; the dither is seeded by k only
+        const tk = Math.max(shot.start, t + open * ((k + 0.499999) / K - 0.499999));
+        refractPass(shot, look, marks[index], tk - shot.start, k, aspect, typed);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        programs.accumulate.run(accum, { uSrc: { texture: frame.tex }, uWeight: 1 / K });
+        gl.disable(gl.BLEND);
+      }
+      finish(look, sampleCurve(shot.fade, t - shot.start), aspect);
+    },
+    dispose() {
+      for (const s of [frame, accum, ...down, ...up]) if (s) releaseSurface(gl, s);
+      for (const m of marks) if (m) gl.deleteTexture(m.tex);
+      if (type) {
+        if (type.map) releaseSurface(gl, type.map);
+        gl.deleteTexture(type.atlas);
+        gl.deleteTexture(type.shapes);
+        type.program.dispose();
+      }
+      gl.deleteTexture(emptyTex);
+      for (const p of Object.values(programs)) p.dispose();
+    }
+  };
+}
+
+/**
+ * Mounts the sting into `root` (the element holding `.llg-stage` and
+ * `.llg-status`). Returns an idempotent disposer with update(config).
+ */
+function buildLiquidLensLogo(root, config) {
+  let disposed = false;
+  let values = { ...DEFAULT_LIQUID_LENS_LOGO_CONFIG, ...config };
+  let looks = looksFor(values);
+  const stage = root.querySelector('.llg-stage');
+  const status = root.querySelector('.llg-status');
+  root.removeAttribute('data-ready');
+  root.removeAttribute('data-fallback');
+  if (status) status.textContent = '';
+
+  const canvas = document.createElement('canvas');
+  // Inline styles survive Svelte scoping.
+  Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' });
+  canvas.setAttribute('role', 'img');
+  const label = () => (asciiOptions(values)
+    ? 'A logo drawn in ASCII characters, seen through a swelling lens of oil, that decodes into the clean logo.'
+    : 'A logo seen through a swelling lens of oil that bends it into spectral colour.');
+  canvas.setAttribute('aria-label', label());
+  stage?.append(canvas);
+
+  /* ---- Corner words (ASCII style): plain text over the canvas ---- */
+  // insets and size follow the stage (.llg-viewport is a size container)
+  const INSET_X = 'clamp(12px, 3cqw, 36px)';
+  const INSET_Y = 'clamp(10px, 2.7cqw, 32px)';
+  const CORNERS = [
+    { top: INSET_Y, left: INSET_X },
+    { top: INSET_Y, right: INSET_X },
+    { bottom: INSET_Y, left: INSET_X },
+    { bottom: INSET_Y, right: INSET_X }
+  ];
+  let corners = [];
+  let cornerKey = '';
+  let mountedAt = 0;
+  const syncCorners = () => {
+    const words = asciiOptions(values) ? cornerWords(values.corners) : [];
+    const key = `${words.join('|')}|${values.logoColor}`;
+    if (key === cornerKey) return;
+    cornerKey = key;
+    for (const c of corners) c.el.remove();
+    corners = [];
+    if (!words.some(Boolean) || typeof root.append !== 'function') return;
+    mountedAt = typeof performance === 'object' ? performance.now() : 0;
+    corners = words.map((word, i) => {
+      const el = document.createElement('span');
+      el.setAttribute('aria-hidden', 'true');
+      el.className = 'llg-corner';
+      // Inline styles survive Svelte scoping and the standalone export.
+      Object.assign(el.style, {
+        position: 'absolute', zIndex: '1', pointerEvents: 'none', userSelect: 'none', whiteSpace: 'pre',
+        font: "500 clamp(8px, 1.1cqw, 13px)/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+        letterSpacing: '0.24em', color: typeof values.logoColor === 'string' ? values.logoColor : '#ffffff', opacity: '0.55',
+        // the tracking after the last letter would push right-hand words off their inset
+        marginRight: i % 2 ? '-0.24em' : '0'
+      }, CORNERS[i]);
+      root.append(el);
+      // without a renderer (no WebGL) nothing animates them: show the words
+      if (!renderer) el.textContent = word;
+      return { el, word, shown: renderer ? '' : word };
+    });
+  };
+  /** Draws the corner words for film time t; true while the load scramble still needs frames. */
+  const drawCorners = (t) => {
+    if (!corners.length) return false;
+    const now = typeof performance === 'object' ? performance.now() : 0;
+    const sinceLoad = reducedMotion.matches ? Infinity : (now - mountedAt) / 1000;
+    const p = reducedMotion.matches ? 1 : cornerProgress(t, sinceLoad);
+    const tick = Math.floor(now / 50);
+    corners.forEach((c, w) => {
+      const text = scrambleWord(c.word, w, p, tick);
+      if (text !== c.shown) c.el.textContent = c.shown = text;
+    });
+    return sinceLoad < CORNER_LOAD_SECONDS;
+  };
+
+  const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+
+  let gl = null;
+  try {
+    gl = stage ? canvas.getContext('webgl2', {
+      alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false,
+      // kept so a screenshot or a paused still reads back what is on screen
+      preserveDrawingBuffer: true, powerPreference: 'high-performance'
+    }) : null;
+    if (gl && !gl.getExtension('EXT_color_buffer_float')) gl = null;
+  } catch {
+    gl = null;
+  }
+  const software = gl ? isSoftwareGL(gl) : false;
+
+  let renderer = null;
+  let poster = null;
+  const fail = () => {
+    canvas.style.display = 'none';
+    root.removeAttribute('data-ready');
+    root.setAttribute('data-fallback', '');
+    for (const c of corners) c.el.textContent = c.shown = c.word;
+    if (status) status.textContent = 'The liquid lens needs WebGL 2 with float render targets. Enable hardware acceleration and reload to see it.';
+    if (!poster && stage && typeof values.wordmark === 'string' && !isSolidSource(values.wordmark)) {
+      poster = document.createElement('img');
+      poster.alt = '';
+      poster.src = values.wordmark;
+      Object.assign(poster.style, { position: 'absolute', left: '50%', top: '50%', width: '52%', transform: 'translate(-50%, -50%)', opacity: '0.85' });
+      stage.append(poster);
+    }
+  };
+
+  /* ---- Marks load asynchronously; the previous one stays until the next is ready ---- */
+  const wanted = [null, null];
+  // The film waits on its first two marks, so a slow decode never plays the
+  // opening over an empty stage; a mark that cannot load at all releases it.
+  const settled = [false, false];
+  const loadMark = (index) => {
+    const key = index === 0 ? 'symbol' : 'wordmark';
+    // a sibling tool may name its own sample marks as the fallback
+    const own = values[index === 0 ? 'symbolFallback' : 'wordmarkFallback'];
+    const fallback = typeof own === 'string' && own ? own : index === 0 ? DEFAULT_SYMBOL : DEFAULT_WORDMARK;
+    const src = typeof values[key] === 'string' && values[key] ? values[key] : fallback;
+    if (wanted[index] === src) return;
+    wanted[index] = src;
+    prepareMark(src, SHOTS[index].slot, software ? 0.499999 : 1)
+      .catch((error) => {
+        // an unreadable upload (or one served without CORS) falls back to the default
+        if (src === fallback) throw error;
+        console.warn(error);
+        return prepareMark(fallback, SHOTS[index].slot, software ? 0.499999 : 1);
+      })
+      .then((prepared) => {
+        if (disposed || !renderer || wanted[index] !== src) return;
+        renderer.setMark(index, prepared);
+        settled[index] = true;
+        wake();
+      })
+      .catch((error) => {
+        console.warn(error);
+        settled[index] = true;
+        wake();
+      });
+  };
+
+  /* ---- Playback and adaptive quality ---- */
+  let clock = { t: 0, held: 0 };
+  let level = software ? QUALITY.length - 1 : 0;
+  let frameMs = 0, calm = 0, last = 0, raf = 0, visible = true;
+  const live = () => visible && !(typeof document === 'object' && document.hidden);
+  const moving = () => values.animate && !reducedMotion.matches &&
+    !(values.repeat === 'once' && clock.t >= FILM_DURATION);
+
+  const adapt = (dt) => {
+    if (software) return;
+    const ms = dt * 1000;
+    frameMs = frameMs ? frameMs * 0.85 + ms * 0.15 : ms;
+    const budget = 1000 / FPS;
+    if (frameMs > budget * 1.24999 && level < QUALITY.length - 1) { level++; frameMs = 0; calm = 0; }
+    else if (frameMs && frameMs < budget * 0.600001 && level > 0 && ++calm > 48) { level--; frameMs = 0; calm = 0; }
+  };
+
+  const fit = () => {
+    const box = root.getBoundingClientRect();
+    const dpr = (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1;
+    const scale = QUALITY[level][0];
+    let w = Math.max(1, (box.width || values.viewportWidth) * dpr * scale);
+    let h = Math.max(1, (box.height || values.viewportHeight) * dpr * scale);
+    const over = Math.sqrt((w * h) / MAX_PIXELS);
+    if (over > 1) { w /= over; h /= over; }
+    renderer.resize(w, h);
+  };
+
+  function draw() {
+    fit();
+    const t = reducedMotion.matches ? FILM_DURATION : clock.t;
+    // a still frame can afford the full shutter
+    renderer.render(t, looks, moving() ? QUALITY[level][1] : undefined, asciiOptions(values));
+    return drawCorners(t);
+  }
+
+  function frame(now) {
+    raf = 0;
+    if (disposed || !renderer) return;
+    if (software && last && now - last < 95) { raf = requestAnimationFrame(frame); return; }
+    // a hidden tab pauses rAF; that gap is not a slow frame
+    const dt = last && now - last < 500 ? (now - last) / 1000 : 0;
+    last = now;
+    if (moving() && settled[0] && settled[1]) {
+      if (dt) adapt(dt);
+      clock = advanceFilm(clock, dt, values);
+    }
+    const scrambling = draw();
+    root.setAttribute('data-ready', '');
+    if (live() && (moving() || scrambling)) raf = requestAnimationFrame(frame);
+    else last = 0;
+  }
+  const wake = () => { if (!disposed && renderer && !raf && live()) raf = requestAnimationFrame(frame); };
+
+  reducedMotion.addEventListener?.('change', wake);
+  if (typeof document === 'object') document.addEventListener('visibilitychange', wake);
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => wake()) : null;
+  resize?.observe(root);
+  // Off-screen stings stop drawing.
+  const seen = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver((entries) => { visible = entries.some((e) => e.isIntersecting); wake(); })
+    : null;
+  seen?.observe(root);
+
+  const onLost = (e) => {
+    e.preventDefault();
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    renderer = null;
+    fail();
+  };
+  canvas.addEventListener('webglcontextlost', onLost);
+
+  syncCorners();
+  if (!gl) fail();
+  else {
+    try {
+      renderer = createRenderer(gl, canvas, { software });
+      loadMark(0);
+      loadMark(1);
+      wake();
+    } catch (error) {
+      console.warn(error);
+      renderer = null;
+      fail();
+    }
+  }
+
+  const cleanup = () => {
+    if (disposed) return;
+    disposed = true;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    canvas.removeEventListener('webglcontextlost', onLost);
+    reducedMotion.removeEventListener?.('change', wake);
+    if (typeof document === 'object') document.removeEventListener('visibilitychange', wake);
+    resize?.disconnect();
+    seen?.disconnect();
+    try { renderer?.dispose(); } catch { /* the context may already be gone */ }
+    renderer = null;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    canvas.remove();
+    poster?.remove();
+    for (const c of corners) c.el.remove();
+    corners = [];
+    root.removeAttribute('data-ready');
+    root.removeAttribute('data-fallback');
+    if (status) status.textContent = '';
+  };
+  cleanup.update = (next) => {
+    if (disposed) return;
+    const wasRepeat = values.repeat;
+    values = { ...values, ...next };
+    looks = looksFor(values);
+    canvas.setAttribute('aria-label', label());
+    syncCorners();
+    // switching back to a loop from a finished single play starts it again
+    if (wasRepeat === 'once' && values.repeat === 'loop' && clock.t >= FILM_DURATION) clock = { t: FILM_DURATION, held: values.hold };
+    if (renderer) { loadMark(0); loadMark(1); }
+    wake();
+  };
+  // Starts the film over (the export's replay hook).
+  cleanup.replay = () => {
+    if (disposed) return;
+    clock = { t: 0, held: 0 };
+    last = 0;
+    wake();
+  };
+  return cleanup;
+}
+
+const style = document.createElement('style');
+style.textContent = "\n.llg-host{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-width:0;min-height:0}\n.llg-viewport {\n  position: relative;\n  box-sizing: border-box;\n  flex: 0 1 auto;\n  width: min(100%, var(--llg-width, 1040px));\n  height: var(--llg-height, 585px);\n  max-height: 100%;\n  background: var(--llg-bg, #000000);\n  overflow: hidden;\n  isolation: isolate;\n  container-type: size;\n}\n\n.llg-stage {\n  position: absolute;\n  inset: 0;\n}\n\n.llg-status {\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: 0;\n  padding: 18px 24px;\n  color: #b4b4bc;\n  font: 13px/1.5 system-ui, sans-serif;\n  text-align: center;\n  pointer-events: none;\n}\n\n.llg-status:empty { display: none; }\n";
+document.querySelector('.llg-host').prepend(style);
+const dispose = buildLiquidLensLogo(document.querySelector('.llg-viewport'), {
+  "viewportWidth": 1040,
+  "viewportHeight": 585,
+  "logoColor": "#ffffff",
+  "background": "__BG__",
+  "speed": 0.919999,
+  "hold": 1.60001,
+  "repeat": "loop",
+  "bulge": 1,
+  "rainbow": 1,
+  "gloss": 1,
+  "glow": 1,
+  "symbol": "__SYM__",
+  "wordmark": "__WORD__",
+  "animate": true
+});
+window.addEventListener('pagehide', dispose, { once: true });
+</script></body></html>
