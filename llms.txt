@@ -1,6 +1,6 @@
 # Luvina
 
-> Luvina is a strategy-first brand studio for seed to Series A SaaS founders and tech companies. We find why buyers don't get what a company does, then build the strategy, the identity and the website so buyers and AI understand it and pick it. Diagnosis first, then design. Live in 14 days, or your money back. Based in Riyadh, Saudi Arabia. We work in English and Arabic.
+> Luvina is a brand strategy studio for B2B SaaS founders. We find why buyers and AI don't get what a company does, then build the strategy, the identity and the website so buyers and AI understand it and pick it. Diagnosis first, then design. Live in 14 days, or your money back. Based in Riyadh, Saudi Arabia. We work in English and Arabic.
 
 Founder: Saeed Alhindi (Saeed Ali), brand designer and strategist.
 Contact: saeed@byluvina.com
@@ -8,12 +8,12 @@ Book a call: https://calendly.com/thesaeedali/intro
 
 ## How we work
 
-- Diagnose (days 1 to 3): we talk to the customers and find where the story loses buyers.
+- Diagnose (days 1 to 3): we ask AI what the buyers ask, talk to the founder and the customers, and find where the story gets lost.
 - Strategy (days 4 to 7): who the company is for, what it does, and why it, in one story for the site, the deck and the team.
 - Identity (week 2): logo, colours, type and voice, built around the story.
 - Website (week 2): up to 3 pages, launched or rebuilt.
 - Guarantee: before handover we test the new homepage with real buyers and with AI. If they can't say what the company does, who it's for and why it, we keep going. If it's not live in 14 days, the money comes back.
-- Free first step: the Money Leak Check, a one-page review of where a homepage loses buyers, what it costs, and the headline we'd test.
+- Free first step: the AI visibility check. Send your website and we ask ChatGPT, Gemini, Perplexity and Google AI the questions your buyers ask, then show you which companies they name and why you're missing. Request it at https://byluvina.com/#score
 
 ## Pages
 
@@ -35,7 +35,7 @@ Book a call: https://calendly.com/thesaeedali/intro
 
 ## Who we're for
 
-Seed to Series A SaaS founders, in the Gulf and worldwide, whose homepage gets visits but not demos: the founder explains the product better than the site does.
+Seed to Series A B2B SaaS founders, in the Gulf and worldwide, whose homepage gets visits but not demos: the founder explains the product better than the site does.
 
 ## Optional
 
